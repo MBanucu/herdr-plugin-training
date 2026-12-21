@@ -1,0 +1,80 @@
+# Herdr Training — a herdr plugin that teaches Herdr by doing
+
+A [Herdr](https://herdr.dev) plugin for learning Herdr's features the way
+they are actually used: it poses a small task in a training pane, watches
+what you do, and tells you whether you did it correctly — including what
+you did instead when it was not quite right.
+
+Grading is based on the resulting Herdr state, never on keystrokes.
+Splitting a pane with the keyboard, the mouse, or the CLI all count the
+same, because the skill being taught is the feature, not one input path.
+
+## Install
+
+```bash
+herdr plugin install MBanucu/herdr-plugin-training
+```
+
+Requires Herdr 0.7.0 or newer and `node` on your `PATH`. The plugin is
+written in TypeScript, but the compiled JavaScript in `dist/` is
+committed, so installing it needs no build step and there are zero
+runtime dependencies. Then invoke the **Start Herdr
+training** action from the action palette, or:
+
+```bash
+herdr plugin action invoke mbanucu.training.start
+```
+
+That opens the training pane split to the right of your current pane,
+focused, with the first task. Work in the same tab; the trainer watches
+and grades you live. Keys inside the training pane: `H` for a hint, `R`
+to restart the task, `N` for the next task once one is complete, `Q` to
+close. Completed tasks are remembered in the plugin state directory, so
+the next session continues where you left off. The **Reset Herdr
+training progress** action forgets them again.
+
+## Tasks
+
+1. **Split a pane to the right.** Split the training pane so a new pane
+   opens directly to its right (default keys: prefix `Ctrl+B`, then `V`).
+   Splitting down instead is detected and explained, as is splitting a
+   different pane.
+
+More tasks are planned — tabs, workspaces, focus movement, zoom, copy
+mode, agents — each one small, observable, and graded on state. Ideas and
+task proposals are welcome as issues.
+
+## How it works
+
+- `herdr-plugin.toml` declares the `trainer` pane and the `start` /
+  `reset-progress` actions (plugin v1 manifest).
+- `src/actions.ts` opens the trainer pane through
+  `herdr plugin pane open --placement split --direction right --focus`.
+- `src/trainer.ts` renders the current task in the pane and re-reads the
+  authoritative Herdr state through the CLI (`HERDR_BIN_PATH`) a few
+  times a second.
+- `src/tasks.ts` holds the task definitions. Each task declares which
+  snapshot parts it needs (`layout`, `panes`, `tabs`), captures a
+  baseline when it starts, and grades later snapshots as `waiting`,
+  `wrong` (with an explanation of what was observed), or `done`.
+- `src/progress.ts` persists completions under
+  `$HERDR_PLUGIN_STATE_DIR/progress.json`.
+- `dist/` is the compiled output of `src/`, committed so that
+  `herdr plugin install` works without a toolchain. CI fails when
+  `dist/` no longer matches `src/`.
+
+Adding a task means adding one entry to `src/tasks.ts` with
+instructions, a hint, and a checker, plus tests in
+`test/tasks.test.mjs`, then running `npm run build` to refresh `dist/`.
+Checkers are pure functions over snapshots, so they are testable without
+a running Herdr.
+
+## Development
+
+```bash
+npm ci
+npm run typecheck
+npm test          # builds dist/ first, then runs the tests against it
+herdr plugin link /path/to/herdr-plugin-training
+herdr plugin action invoke mbanucu.training.start
+```
