@@ -1,19 +1,25 @@
 {
   "description": "Herdr plugin that teaches Herdr features with small, observed tasks",
   "engines": {
-    "node": ">=18"
+    "node": ">=20"
   },
   "name": "herdr-plugin-training",
   "private": true,
   "scripts": {
-    "build": "tsc -p tsconfig.json",
+    "build": "tsc -p tsconfig.json && esbuild src/trainer.tsx --bundle --platform=node --format=esm --target=node20 --minify --legal-comments=linked --alias:react-devtools-core=./src/stubs/react-devtools-core.ts --define:process.env.NODE_ENV='\"production\"' --banner:js=\"import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);\" --outfile=dist/trainer.js",
     "test": "npm run build && node --test test/*.test.mjs",
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "type": "module",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "devDependencies": {
     "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
+    "esbuild": "^0.28.2",
     "typescript": "^7.1.2"
+  },
+  "dependencies": {
+    "ink": "^6.8.0",
+    "react": "^19.3.1"
   }
 }

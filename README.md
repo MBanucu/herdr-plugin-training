@@ -15,11 +15,13 @@ same, because the skill being taught is the feature, not one input path.
 herdr plugin install MBanucu/herdr-plugin-training
 ```
 
-Requires Herdr 0.7.0 or newer and `node` on your `PATH`. The plugin is
-written in TypeScript, but the compiled JavaScript in `dist/` is
-committed, so installing it needs no build step and there are zero
-runtime dependencies. Then invoke the **Start Herdr
-training** action from the action palette, or:
+Requires Herdr 0.7.0 or newer and Node.js 20 or newer on your `PATH`.
+The plugin is written in TypeScript with an
+[Ink](https://github.com/vadimdemedes/ink) (React) terminal interface,
+but everything is compiled and bundled into the committed `dist/`, so
+installing it is a plain clone with no build step and no `npm install`.
+Then invoke the **Start Herdr training** action from the action
+palette, or:
 
 ```bash
 herdr plugin action invoke mbanucu.training.start
@@ -64,8 +66,8 @@ proposals are welcome as issues.
 
 ## How it works
 
-- `herdr-plugin.toml` declares the `trainer` pane and the `start` /
-  `reset-progress` actions (plugin v1 manifest).
+- `herdr-plugin.toml` declares the `trainer` pane and the `start`,
+  `start-here`, and `reset-progress` actions (plugin v1 manifest).
 - `src/actions.ts` opens the trainer pane through
   `herdr plugin pane open --placement split --direction right --focus`,
   and implements `start-here` on top of `src/start-here.ts`: the
@@ -73,9 +75,11 @@ proposals are welcome as issues.
   `herdr pane process-info`, and only a pane at a shell prompt (or one
   whose shell is busy running the invoke itself) receives the trainer
   command via `herdr pane run`.
-- `src/trainer.ts` renders the current task in the pane and re-reads the
-  authoritative Herdr state through the CLI (`HERDR_BIN_PATH`) a few
-  times a second.
+- `src/trainer.tsx` is the Ink TUI: a task card with a progress bar, a
+  colour-coded status line (watching, not quite, complete), an optional
+  hint box, and a key footer, on the alternate screen so quitting
+  restores the pane as it was. It re-reads the authoritative Herdr
+  state through the CLI (`HERDR_BIN_PATH`) a few times a second.
 - `src/tasks.ts` holds the task definitions. Each task declares which
   snapshot parts it needs (`layout`, `panes`, `tabs`), captures a
   baseline when it starts, and grades later snapshots as `waiting`,
@@ -83,8 +87,12 @@ proposals are welcome as issues.
 - `src/progress.ts` persists completions under
   `$HERDR_PLUGIN_STATE_DIR/progress.json`.
 - `dist/` is the compiled output of `src/`, committed so that
-  `herdr plugin install` works without a toolchain. CI fails when
-  `dist/` no longer matches `src/`.
+  `herdr plugin install` works without a toolchain. The trainer entry
+  point is additionally bundled with esbuild, so Ink, React, and their
+  dependencies ship inside `dist/trainer.js` (about 430 KB minified,
+  license notices in `dist/trainer.js.LEGAL.txt`) instead of being
+  installed on the user's machine. CI fails when `dist/` no longer
+  matches `src/`.
 
 Adding a task means adding one entry to `src/tasks.ts` with
 instructions, a hint, and a checker, plus tests in

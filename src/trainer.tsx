@@ -1,0 +1,287 @@
+// The training pane: poses one task at a time and watches Herdr state
+// until the task is fulfilled correctly.
+//
+// Watching means re-reading the authoritative state through the Herdr CLI
+// a few times a second and grading it with the task's checker. That
+// catches every way of doing the task (keyboard, mouse, CLI) and grades
+// the result the user actually produced, including explaining the common
+// wrong result instead of just saying "not yet".
+//
+// The interface is an Ink (React) TUI. Ink and React are bundled into
+// dist/trainer.js at development time, so installing the plugin stays a
+// plain git clone with no build step and no npm install.
+
+import { useEffect, useRef, useState } from "react";
+import { Box, Text, render, useApp, useInput, useStdout } from "ink";
+
+import { fetchSnapshot } from "./herdr.js";
+import { loadProgress, recordCompletion } from "./progress.js";
+import { tasks, type TaskContext, type VerdictStatus } from "./tasks.js";
+
+const POLL_MS = 400;
+const SPINNER_FRAMES = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
+
+const env = process.env;
+
+// The start-here action runs the trainer in an existing pane's shell and
+// passes the pane id and plugin state directory as arguments, because
+// that shell does not carry the plugin runtime environment. The pane
+// itself provides HERDR_BIN_PATH and HERDR_SOCKET_PATH.
+const argv = process.argv.slice(2);
+function argValue(name: string): string | undefined {
+  const index = argv.indexOf(name);
+  return index === -1 ? undefined : argv[index + 1];
+}
+const stateDirArg = argValue("--state-dir");
+if (stateDirArg) env.HERDR_PLUGIN_STATE_DIR = stateDirArg;
+const trainerPaneId = argValue("--pane-id") || env.HERDR_PANE_ID;
+
+if (!trainerPaneId) {
+  console.error(
+    "Herdr Training must run inside a Herdr pane. Start it with the " +
+      "'Start Herdr training' plugin action instead of running it directly.",
+  );
+  process.exit(1);
+}
+
+const context: TaskContext = { trainerPaneId };
+
+function progressBar(completed: number, total: number, width: number): string {
+  const filled = total === 0 ? width : Math.round((completed / total) * width);
+  return "▰".repeat(filled) + "▱".repeat(Math.max(0, width - filled));
+}
+
+function Trainer() {
+  const { exit } = useApp();
+  const { stdout } = useStdout();
+  const [size, setSize] = useState({
+    columns: stdout.columns || 80,
+    rows: stdout.rows || 24,
+  });
+
+  const progressRef = useRef(loadProgress(env));
+  // Start at the first task that is not completed yet; when everything is
+  // done, offer the last task again for practice.
+  const [taskIndex, setTaskIndex] = useState(() => {
+    const first = tasks.findIndex(
+      (task) => !progressRef.current.completed[task.id],
+    );
+    return first === -1 ? tasks.length - 1 : first;
+  });
+  const [status, setStatus] = useState<VerdictStatus>("waiting");
+  const [message, setMessage] = useState("Watching...");
+  const [lastError, setLastError] = useState<string | null>(null);
+  const [showHint, setShowHint] = useState(false);
+  const [completedCount, setCompletedCount] = useState(
+    () =>
+      tasks.filter((task) => progressRef.current.completed[task.id]).length,
+  );
+  const [tick, setTick] = useState(0);
+  // Bumping the round restarts the current task for practice.
+  const [round, setRound] = useState(0);
+
+  const baselineRef = useRef<unknown>(null);
+  const attemptsRef = useRef(1);
+  const startedAtRef = useRef(Date.now());
+  const statusRef = useRef<VerdictStatus>("waiting");
+
+  const task = tasks[taskIndex] as (typeof tasks)[number];
+  const done = status === "done";
+  const hasNext = taskIndex + 1 < tasks.length;
+
+  useEffect(() => {
+    const onResize = () =>
+      setSize({ columns: stdout.columns || 80, rows: stdout.rows || 24 });
+    stdout.on("resize", onResize);
+    return () => {
+      stdout.off("resize", onResize);
+    };
+  }, [stdout]);
+
+  useEffect(() => {
+    const spinner = setInterval(() => setTick((value) => value + 1), 150);
+    return () => clearInterval(spinner);
+  }, []);
+
+  useEffect(() => {
+    baselineRef.current = null;
+    attemptsRef.current = 1;
+    startedAtRef.current = Date.now();
+    statusRef.current = "waiting";
+    setStatus("waiting");
+    setMessage("Watching...");
+    setLastError(null);
+    setShowHint(false);
+
+    const poll = () => {
+      if (statusRef.current === "done") return;
+      try {
+        const snapshot = fetchSnapshot(task.needs, context, env);
+        setLastError(null);
+        if (baselineRef.current === null) {
+          baselineRef.current = task.baseline(snapshot, context);
+        }
+        const verdict = task.check(baselineRef.current, snapshot);
+        if (verdict.status === "wrong" && statusRef.current !== "wrong") {
+          attemptsRef.current += 1;
+        }
+        if (verdict.status === "done") {
+          const updated = recordCompletion(task.id, attemptsRef.current, env);
+          progressRef.current.completed = updated.completed;
+          setCompletedCount(
+            tasks.filter((entry) => updated.completed[entry.id]).length,
+          );
+        }
+        statusRef.current = verdict.status;
+        setStatus(verdict.status);
+        setMessage(verdict.message);
+      } catch (error) {
+        setLastError(error instanceof Error ? error.message : String(error));
+      }
+    };
+
+    poll();
+    const timer = setInterval(poll, POLL_MS);
+    return () => clearInterval(timer);
+    // taskIndex and round in the dependency list restart watching per
+    // task and per practice run of the same task.
+  }, [task, taskIndex, round]);
+
+  useInput((input, key) => {
+    const lower = input.toLowerCase();
+    if (lower === "q" || (key.ctrl && lower === "c")) {
+      exit();
+    } else if (lower === "h" && !done) {
+      setShowHint((value) => !value);
+    } else if (lower === "r") {
+      setRound((value) => value + 1);
+    } else if (lower === "n" && done && hasNext) {
+      setTaskIndex(taskIndex + 1);
+    }
+  });
+
+  const borderColor = done
+    ? "green"
+    : status === "wrong"
+      ? "red"
+      : lastError
+        ? "yellow"
+        : "cyan";
+  const elapsed = Math.floor((Date.now() - startedAtRef.current) / 1000);
+  const spinner = SPINNER_FRAMES[tick % SPINNER_FRAMES.length];
+  const barWidth = Math.max(8, Math.min(24, size.columns - 34));
+
+  return (
+    <Box
+      flexDirection="column"
+      width={size.columns}
+      height={size.rows}
+      borderStyle="round"
+      borderColor={borderColor}
+      paddingX={1}
+    >
+      <Box justifyContent="space-between">
+        <Text bold color="cyan">
+          Herdr Training
+        </Text>
+        <Text dimColor>
+          Task {taskIndex + 1} of {tasks.length}
+        </Text>
+      </Box>
+      <Box>
+        <Text color="cyan">{progressBar(completedCount, tasks.length, barWidth)}</Text>
+        <Text dimColor>
+          {"  "}
+          {completedCount} of {tasks.length} completed
+        </Text>
+      </Box>
+
+      <Box flexDirection="column" marginTop={1} flexShrink={1}>
+        <Text bold>{task.title}</Text>
+        {task.instructions.map((paragraph, index) => (
+          <Box key={index} marginTop={index === 0 ? 1 : 0}>
+            <Text>{paragraph}</Text>
+          </Box>
+        ))}
+      </Box>
+
+      {showHint && !done ? (
+        <Box
+          flexDirection="column"
+          borderStyle="round"
+          borderColor="yellow"
+          paddingX={1}
+          marginTop={1}
+          flexShrink={1}
+        >
+          <Text bold color="yellow">
+            Hint
+          </Text>
+          {task.hint.map((paragraph, index) => (
+            <Text key={index}>{paragraph}</Text>
+          ))}
+        </Box>
+      ) : null}
+
+      <Box flexGrow={1} />
+
+      {done ? (
+        <Box flexDirection="column">
+          <Text bold color="green">
+            ✓ Correct. Task complete.
+          </Text>
+          <Text>{task.success}</Text>
+          <Text dimColor>
+            {hasNext
+              ? "Press N for the next task."
+              : "That is every task so far; more are on the way."}
+          </Text>
+        </Box>
+      ) : lastError ? (
+        <Box flexDirection="column">
+          <Text bold color="yellow">
+            ⚠ Cannot read Herdr state right now
+          </Text>
+          <Text>{lastError}</Text>
+          <Text dimColor>Still watching; this usually clears on its own.</Text>
+        </Box>
+      ) : status === "wrong" ? (
+        <Box flexDirection="column">
+          <Text bold color="red">
+            ✗ Not quite.
+          </Text>
+          <Text>{message}</Text>
+        </Box>
+      ) : (
+        <Text color="blue">
+          {spinner} {message} <Text dimColor>({elapsed}s)</Text>
+        </Text>
+      )}
+
+      <Box marginTop={1}>
+        <Text dimColor>
+          {done
+            ? hasNext
+              ? "N next task · R practise again · Q close"
+              : "R practise again · Q close"
+            : `${showHint ? "H hide hint" : "H hint"} · R restart task · Q close`}
+        </Text>
+      </Box>
+    </Box>
+  );
+}
+
+// Alternate screen, so quitting restores the pane exactly as it was.
+// That matters most for start-here, where the trainer runs in the
+// user's own shell pane.
+process.stdout.write("\x1b[?1049h");
+const instance = render(<Trainer />, { exitOnCtrlC: false });
+instance
+  .waitUntilExit()
+  .then(() => {
+    process.stdout.write("\x1b[?1049l");
+  })
+  .catch(() => {
+    process.stdout.write("\x1b[?1049l");
+    process.exit(1);
+  });
