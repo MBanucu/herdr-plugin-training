@@ -27,7 +27,20 @@ herdr plugin action invoke mbanucu.training.start
 
 That opens the training pane split to the right of your current pane,
 focused, with the first task. Work in the same tab; the trainer watches
-and grades you live. Keys inside the training pane: `H` for a hint, `R`
+and grades you live.
+
+If you would rather train in the pane you are already in, invoke the
+**Start Herdr training in this pane** action instead, or:
+
+```bash
+herdr plugin action invoke mbanucu.training.start-here
+```
+
+When that pane is sitting at a shell prompt, the trainer runs right
+there in the same pane and your shell returns when you quit it with
+`Q`. When the pane is busy with another program, the trainer opens in a
+split pane instead, so nothing is ever typed into your editor or
+agent. Keys inside the training pane: `H` for a hint, `R`
 to restart the task, `N` for the next task once one is complete, `Q` to
 close. Completed tasks are remembered in the plugin state directory, so
 the next session continues where you left off. The **Reset Herdr
@@ -54,7 +67,12 @@ proposals are welcome as issues.
 - `herdr-plugin.toml` declares the `trainer` pane and the `start` /
   `reset-progress` actions (plugin v1 manifest).
 - `src/actions.ts` opens the trainer pane through
-  `herdr plugin pane open --placement split --direction right --focus`.
+  `herdr plugin pane open --placement split --direction right --focus`,
+  and implements `start-here` on top of `src/start-here.ts`: the
+  invoking pane's foreground process is checked with
+  `herdr pane process-info`, and only a pane at a shell prompt (or one
+  whose shell is busy running the invoke itself) receives the trainer
+  command via `herdr pane run`.
 - `src/trainer.ts` renders the current task in the pane and re-reads the
   authoritative Herdr state through the CLI (`HERDR_BIN_PATH`) a few
   times a second.

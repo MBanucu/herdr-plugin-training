@@ -1,6 +1,6 @@
 id = "mbanucu.training"
 name = "Herdr Training"
-version = "0.2.0"
+version = "0.3.0"
 min_herdr_version = "0.7.0"
 description = "Learn Herdr by doing: small tasks in a training pane that watches whether you did them correctly"
 platforms = ["linux", "macos", "windows"]
@@ -22,3 +22,9 @@ id = "reset-progress"
 title = "Reset Herdr training progress"
 contexts = ["workspace", "pane"]
 command = ["node", "dist/actions.js", "reset-progress"]
+
+[[actions]]
+id = "start-here"
+title = "Start Herdr training in this pane"
+contexts = ["workspace", "pane"]
+command = ["node", "dist/actions.js", "start-here"]

@@ -11,7 +11,19 @@ import { loadProgress, recordCompletion } from "./progress.js";
 import { tasks } from "./tasks.js";
 const POLL_MS = 400;
 const env = process.env;
-const trainerPaneId = env.HERDR_PANE_ID;
+// The start-here action runs the trainer in an existing pane's shell and
+// passes the pane id and plugin state directory as arguments, because
+// that shell does not carry the plugin runtime environment. The pane
+// itself provides HERDR_BIN_PATH and HERDR_SOCKET_PATH.
+const argv = process.argv.slice(2);
+function argValue(name) {
+    const index = argv.indexOf(name);
+    return index === -1 ? undefined : argv[index + 1];
+}
+const stateDirArg = argValue("--state-dir");
+if (stateDirArg)
+    env.HERDR_PLUGIN_STATE_DIR = stateDirArg;
+const trainerPaneId = argValue("--pane-id") || env.HERDR_PANE_ID;
 if (!trainerPaneId) {
     console.error("Herdr Training must run inside a Herdr pane. Start it with the " +
         "'Start Herdr training' plugin action instead of running it directly.");

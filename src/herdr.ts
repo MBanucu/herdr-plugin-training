@@ -69,6 +69,32 @@ export function runHerdr<T>(
   return parsed.result as T;
 }
 
+// Run a Herdr CLI command that prints no JSON result on success
+// (`pane run` is silent). Throws with Herdr's error text on failure.
+export function runHerdrVoid(
+  args: string[],
+  env: NodeJS.ProcessEnv = process.env,
+): void {
+  const child = spawnSync(herdrBin(env), args, {
+    encoding: "utf8",
+    env,
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  if (child.error) {
+    throw new Error(`could not run ${herdrBin(env)}: ${child.error.message}`);
+  }
+  if (child.status !== 0) {
+    let detail = (child.stderr || "").trim() || (child.stdout || "").trim();
+    try {
+      const parsed = JSON.parse(detail) as HerdrResponse<unknown>;
+      detail = parsed.error?.message || detail;
+    } catch {
+      // Plain-text output is already the detail.
+    }
+    throw new Error(`herdr ${args.join(" ")} failed${detail ? `: ${detail}` : ""}`);
+  }
+}
+
 // Build the snapshot parts a task asked for. `context.trainerPaneId` is
 // the pane the trainer itself runs in; the layout is that pane's tab.
 export function fetchSnapshot(
