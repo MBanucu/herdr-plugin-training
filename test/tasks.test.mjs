@@ -95,3 +95,97 @@ test("closing the wrong pane returns to waiting", () => {
   assert.equal(task.check(baseline, wrong).status, "wrong");
   assert.equal(task.check(baseline, start).status, "waiting");
 });
+
+const tabTask = taskById("new-tab-and-back");
+
+function tabSnapshot({ tabs, workspaces }) {
+  return {
+    layout: {
+      tab_id: "w1:t1",
+      workspace_id: "w1",
+      focused_pane_id: "w1:p2",
+      zoomed: false,
+      panes: [pane("w1:p1", 0, 0, 60, 40), pane("w1:p2", 60, 0, 60, 40)],
+    },
+    tabs,
+    workspaces,
+  };
+}
+
+const tabStart = tabSnapshot({
+  tabs: [{ tab_id: "w1:t1", workspace_id: "w1", focused: true, label: "1" }],
+  workspaces: [
+    { workspace_id: "w1", focused: true, active_tab_id: "w1:t1", label: "main" },
+  ],
+});
+const tabBaseline = tabTask.baseline(tabStart, context);
+
+test("tab task waits before anything happens", () => {
+  assert.equal(tabTask.check(tabBaseline, tabStart).status, "waiting");
+});
+
+test("new tab created but not yet switched back is half done", () => {
+  const after = tabSnapshot({
+    tabs: [
+      { tab_id: "w1:t1", workspace_id: "w1", focused: false, label: "1" },
+      { tab_id: "w1:t2", workspace_id: "w1", focused: true, label: "2" },
+    ],
+    workspaces: [
+      { workspace_id: "w1", focused: true, active_tab_id: "w1:t2", label: "main" },
+    ],
+  });
+  const verdict = tabTask.check(tabBaseline, after);
+  assert.equal(verdict.status, "waiting");
+  assert.match(verdict.message, /switch back/);
+});
+
+test("new tab plus switching back completes the task", () => {
+  const after = tabSnapshot({
+    tabs: [
+      { tab_id: "w1:t1", workspace_id: "w1", focused: true, label: "1" },
+      { tab_id: "w1:t2", workspace_id: "w1", focused: false, label: "2" },
+    ],
+    workspaces: [
+      { workspace_id: "w1", focused: true, active_tab_id: "w1:t1", label: "main" },
+    ],
+  });
+  assert.equal(tabTask.check(tabBaseline, after).status, "done");
+});
+
+test("creating a workspace instead of a tab is graded wrong", () => {
+  const after = tabSnapshot({
+    tabs: [
+      { tab_id: "w1:t1", workspace_id: "w1", focused: true, label: "1" },
+      { tab_id: "w2:t1", workspace_id: "w2", focused: true, label: "1" },
+    ],
+    workspaces: [
+      { workspace_id: "w1", focused: false, active_tab_id: "w1:t1", label: "main" },
+      { workspace_id: "w2", focused: true, active_tab_id: "w2:t1", label: "other" },
+    ],
+  });
+  const verdict = tabTask.check(tabBaseline, after);
+  assert.equal(verdict.status, "wrong");
+  assert.match(verdict.message, /new workspace, not a new tab/);
+});
+
+test("trainer tab staying active in its workspace does not fake a return", () => {
+  // New tab exists here, but the user is looking at another workspace
+  // whose active tab is not the training tab.
+  const after = tabSnapshot({
+    tabs: [
+      { tab_id: "w1:t1", workspace_id: "w1", focused: true, label: "1" },
+      { tab_id: "w1:t2", workspace_id: "w1", focused: false, label: "2" },
+      { tab_id: "w2:t1", workspace_id: "w2", focused: true, label: "1" },
+    ],
+    workspaces: [
+      { workspace_id: "w1", focused: false, active_tab_id: "w1:t1", label: "main" },
+      { workspace_id: "w2", focused: true, active_tab_id: "w2:t1", label: "other" },
+    ],
+  });
+  const withWorkspaceBaseline = {
+    ...tabBaseline,
+    tabIds: [...tabBaseline.tabIds, "w2:t1"],
+    workspaceIds: [...tabBaseline.workspaceIds, "w2"],
+  };
+  assert.equal(tabTask.check(withWorkspaceBaseline, after).status, "waiting");
+});

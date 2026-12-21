@@ -105,7 +105,7 @@ function render(): void {
     lines.push(...wrap(message, width));
   } else {
     const seconds = Math.floor((Date.now() - startedAt) / 1000);
-    lines.push(`● ${message} (${seconds}s)`);
+    lines.push(...wrap(`● ${message} (${seconds}s)`, width));
   }
 
   if (!done) {

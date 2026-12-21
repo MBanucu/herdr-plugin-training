@@ -14,6 +14,7 @@ import type {
   SnapshotNeed,
   TabInfo,
   TaskContext,
+  WorkspaceInfo,
 } from "./tasks.js";
 
 export function herdrBin(env: NodeJS.ProcessEnv = process.env): string {
@@ -89,6 +90,12 @@ export function fetchSnapshot(
     } else if (need === "tabs") {
       const result = runHerdr<{ tabs?: TabInfo[] }>(["tab", "list"], env);
       snapshot.tabs = result.tabs ?? [];
+    } else if (need === "workspaces") {
+      const result = runHerdr<{ workspaces?: WorkspaceInfo[] }>(
+        ["workspace", "list"],
+        env,
+      );
+      snapshot.workspaces = result.workspaces ?? [];
     } else {
       throw new Error(`unknown snapshot part: ${need satisfies never}`);
     }

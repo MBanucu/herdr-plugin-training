@@ -89,7 +89,7 @@ function render() {
     }
     else {
         const seconds = Math.floor((Date.now() - startedAt) / 1000);
-        lines.push(`● ${message} (${seconds}s)`);
+        lines.push(...wrap(`● ${message} (${seconds}s)`, width));
     }
     if (!done) {
         if (showHint) {

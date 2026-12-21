@@ -96,7 +96,82 @@ const splitRight = {
         };
     },
 };
-export const tasks = [splitRight];
+// The tab the user is actually looking at: the active tab of the focused
+// workspace. A tab's own `focused` flag only says it is active inside its
+// workspace, which stays true while the user is in another workspace.
+function currentTabId(snapshot) {
+    const workspace = (snapshot.workspaces ?? []).find((entry) => entry.focused);
+    if (workspace?.active_tab_id)
+        return workspace.active_tab_id;
+    const tab = (snapshot.tabs ?? []).find((entry) => entry.focused && entry.workspace_id === workspace?.workspace_id);
+    return tab?.tab_id ?? null;
+}
+const newTabAndBack = {
+    id: "new-tab-and-back",
+    title: "Create a new tab and switch back",
+    needs: ["layout", "tabs", "workspaces"],
+    instructions: [
+        "Create a new tab in this workspace, then switch back to this tab.",
+        "",
+        "With the default keybindings: press the prefix key (Ctrl+B), let go, then press C to create the tab. Herdr switches you into the new tab; press prefix, then P to go back to the previous tab. A tab is a separate pane layout inside the same workspace, so everything here keeps running while you are away.",
+    ],
+    hint: [
+        "Prefix, then C creates a tab; prefix, then P goes to the previous tab and prefix, then N to the next. Clicking the tab labels in the tab bar also works. If you remapped these bindings, use your own keys; what counts is the new tab and your return to this one.",
+    ],
+    success: "That is the tab round trip: this workspace now holds more than one " +
+        "tab, each with its own pane layout, and prefix+P / prefix+N (or " +
+        "clicking the tab bar) moves between them without disturbing what " +
+        "runs in either.",
+    baseline(snapshot) {
+        return {
+            trainerTabId: snapshot.layout?.tab_id ?? "",
+            trainerWorkspaceId: snapshot.layout?.workspace_id ?? "",
+            tabIds: (snapshot.tabs ?? []).map((tab) => tab.tab_id),
+            workspaceIds: (snapshot.workspaces ?? []).map((workspace) => workspace.workspace_id),
+        };
+    },
+    check(baseline, snapshot) {
+        const tabs = snapshot.tabs ?? [];
+        const knownTabs = new Set(baseline.tabIds);
+        const newTabs = tabs.filter((tab) => !knownTabs.has(tab.tab_id));
+        const newTabsHere = newTabs.filter((tab) => tab.workspace_id === baseline.trainerWorkspaceId);
+        const current = currentTabId(snapshot);
+        if (newTabsHere.length > 0) {
+            if (current === baseline.trainerTabId) {
+                return {
+                    status: "done",
+                    message: "New tab created and you switched back to this tab.",
+                };
+            }
+            return {
+                status: "waiting",
+                message: "New tab created. Now switch back to the training tab: " +
+                    "prefix, then P, or click its label in the tab bar.",
+            };
+        }
+        const knownWorkspaces = new Set(baseline.workspaceIds);
+        const newWorkspaces = (snapshot.workspaces ?? []).filter((workspace) => !knownWorkspaces.has(workspace.workspace_id));
+        if (newWorkspaces.length > 0) {
+            return {
+                status: "wrong",
+                message: "That created a new workspace, not a new tab. A workspace is " +
+                    "a whole separate set of tabs (prefix, then Shift+N by " +
+                    "default); a tab lives inside this workspace. Switch back " +
+                    "here and create a tab with prefix, then C.",
+            };
+        }
+        if (newTabs.length > 0) {
+            return {
+                status: "wrong",
+                message: "A new tab appeared, but in a different workspace. Switch " +
+                    "back to the workspace that holds the training pane and " +
+                    "create the tab there.",
+            };
+        }
+        return { status: "waiting", message: "Watching for a new tab..." };
+    },
+};
+export const tasks = [splitRight, newTabAndBack];
 export function taskById(id) {
     return tasks.find((task) => task.id === id) ?? null;
 }

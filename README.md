@@ -39,10 +39,15 @@ training progress** action forgets them again.
    opens directly to its right (default keys: prefix `Ctrl+B`, then `V`).
    Splitting down instead is detected and explained, as is splitting a
    different pane.
+2. **Create a new tab and switch back.** Create a tab in the same
+   workspace (prefix, then `C`), then return to the training tab
+   (prefix, then `P`). Creating a workspace instead is detected and
+   explained, and the trainer acknowledges the new tab while it waits
+   for your return.
 
-More tasks are planned — tabs, workspaces, focus movement, zoom, copy
-mode, agents — each one small, observable, and graded on state. Ideas and
-task proposals are welcome as issues.
+More tasks are planned — workspaces, focus movement, zoom, copy mode,
+agents — each one small, observable, and graded on state. Ideas and task
+proposals are welcome as issues.
 
 ## How it works
 

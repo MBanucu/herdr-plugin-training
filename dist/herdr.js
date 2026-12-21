@@ -63,6 +63,10 @@ export function fetchSnapshot(needs, context, env = process.env) {
             const result = runHerdr(["tab", "list"], env);
             snapshot.tabs = result.tabs ?? [];
         }
+        else if (need === "workspaces") {
+            const result = runHerdr(["workspace", "list"], env);
+            snapshot.workspaces = result.workspaces ?? [];
+        }
         else {
             throw new Error(`unknown snapshot part: ${need}`);
         }
