@@ -15,7 +15,7 @@ import { useEffect, useRef, useState } from "react";
 import { Box, Text, render, useApp, useInput, useStdout } from "ink";
 
 import { fetchSnapshot } from "./herdr.js";
-import { loadProgress, recordCompletion } from "./progress.js";
+import { loadProgress, recordCompletion, resetProgress } from "./progress.js";
 import { tasks, type TaskContext, type VerdictStatus } from "./tasks.js";
 
 const POLL_MS = 400;
@@ -77,6 +77,11 @@ function Trainer() {
       tasks.filter((task) => progressRef.current.completed[task.id]).length,
   );
   const [tick, setTick] = useState(0);
+  // The task page ("tasks") lists every task with its completion state
+  // and a start-over row; the trainer opens on the task view directly.
+  const [view, setView] = useState<"task" | "tasks">("task");
+  const [selection, setSelection] = useState(0);
+  const [confirmReset, setConfirmReset] = useState(false);
   // Bumping the round restarts the current task for practice.
   const [round, setRound] = useState(0);
 
@@ -104,6 +109,7 @@ function Trainer() {
   }, []);
 
   useEffect(() => {
+    if (view !== "task") return;
     baselineRef.current = null;
     attemptsRef.current = 1;
     startedAtRef.current = Date.now();
@@ -144,21 +150,145 @@ function Trainer() {
     const timer = setInterval(poll, POLL_MS);
     return () => clearInterval(timer);
     // taskIndex and round in the dependency list restart watching per
-    // task and per practice run of the same task.
-  }, [task, taskIndex, round]);
+    // task and per practice run of the same task; view pauses grading
+    // while the task page is open.
+  }, [task, taskIndex, round, view]);
+
+  const startOver = () => {
+    resetProgress(env);
+    progressRef.current = { completed: {} };
+    setCompletedCount(0);
+    setTaskIndex(0);
+    setRound((value) => value + 1);
+    setConfirmReset(false);
+    setView("task");
+  };
 
   useInput((input, key) => {
     const lower = input.toLowerCase();
-    if (lower === "q" || (key.ctrl && lower === "c")) {
+    if (key.ctrl && lower === "c") {
       exit();
+      return;
+    }
+    const barWidth = Math.max(8, Math.min(24, size.columns - 34));
+
+  if (view === "tasks") {
+      // Selection runs over the tasks plus the start-over row.
+      const lastRow = tasks.length;
+      if (key.upArrow || lower === "k") {
+        setSelection((value) => Math.max(0, value - 1));
+        setConfirmReset(false);
+      } else if (key.downArrow || lower === "j") {
+        setSelection((value) => Math.min(lastRow, value + 1));
+        setConfirmReset(false);
+      } else if (key.return) {
+        if (selection < tasks.length) {
+          setTaskIndex(selection);
+          setRound((value) => value + 1);
+          setView("task");
+        } else if (confirmReset) {
+          startOver();
+        } else {
+          setConfirmReset(true);
+        }
+      } else if (key.escape || lower === "t") {
+        setConfirmReset(false);
+        setRound((value) => value + 1);
+        setView("task");
+      } else if (lower === "q") {
+        exit();
+      }
+      return;
+    }
+    if (lower === "q") {
+      exit();
+    } else if (lower === "t") {
+      setSelection(taskIndex);
+      setConfirmReset(false);
+      setView("tasks");
     } else if (lower === "h" && !done) {
       setShowHint((value) => !value);
+    } else if (input === "R") {
+      // Shift+R: forget all saved progress and start over at task 1,
+      // without closing the trainer. Plain R only restarts this task.
+      startOver();
     } else if (lower === "r") {
       setRound((value) => value + 1);
     } else if (lower === "n" && done && hasNext) {
       setTaskIndex(taskIndex + 1);
     }
   });
+
+  const barWidth = Math.max(8, Math.min(24, size.columns - 34));
+
+  if (view === "tasks") {
+    return (
+      <Box
+        flexDirection="column"
+        width={size.columns}
+        height={size.rows}
+        borderStyle="round"
+        borderColor="cyan"
+        paddingX={1}
+      >
+        <Box justifyContent="space-between">
+          <Text bold color="cyan">
+            Herdr Training
+          </Text>
+          <Text dimColor>Tasks</Text>
+        </Box>
+        <Box>
+          <Text color="cyan">
+            {progressBar(completedCount, tasks.length, barWidth)}
+          </Text>
+          <Text dimColor>
+            {"  "}
+            {completedCount} of {tasks.length} completed
+          </Text>
+        </Box>
+
+        <Box flexDirection="column" marginTop={1}>
+          {tasks.map((entry, index) => {
+            const completed = Boolean(progressRef.current.completed[entry.id]);
+            const selected = selection === index;
+            return (
+              <Text key={entry.id} bold={selected} {...(selected ? { color: "cyan" } : {})}>
+                {selected ? "❯ " : "  "}
+                <Text {...(completed ? { color: "green" } : {})} dimColor={!completed}>
+                  {completed ? "✓" : "○"}
+                </Text>{" "}
+                {index + 1}. {entry.title}
+                {index === taskIndex ? <Text dimColor> (current)</Text> : null}
+              </Text>
+            );
+          })}
+          <Box marginTop={1}>
+            <Text
+              bold={selection === tasks.length}
+              {...(confirmReset
+                ? { color: "red" }
+                : selection === tasks.length
+                  ? { color: "cyan" }
+                  : {})}
+            >
+              {selection === tasks.length ? "❯ " : "  "}↺{" "}
+              {confirmReset
+                ? "Press Enter again to reset all progress"
+                : "Start over (reset all progress)"}
+            </Text>
+          </Box>
+        </Box>
+
+        <Box flexGrow={1} />
+        <Box marginTop={1}>
+          <Text dimColor>
+            ↑↓ or J/K select · Enter start · Esc back · Shift+R start over · Q
+            close
+          </Text>
+        </Box>
+      </Box>
+    );
+  }
 
   const borderColor = done
     ? "green"
@@ -169,7 +299,6 @@ function Trainer() {
         : "cyan";
   const elapsed = Math.floor((Date.now() - startedAtRef.current) / 1000);
   const spinner = SPINNER_FRAMES[tick % SPINNER_FRAMES.length];
-  const barWidth = Math.max(8, Math.min(24, size.columns - 34));
 
   return (
     <Box
@@ -262,9 +391,9 @@ function Trainer() {
         <Text dimColor>
           {done
             ? hasNext
-              ? "N next task · R practise again · Q close"
-              : "R practise again · Q close"
-            : `${showHint ? "H hide hint" : "H hint"} · R restart task · Q close`}
+              ? "N next task · R practise again · T tasks · Q close"
+              : "R practise again · T tasks · Q close"
+            : `${showHint ? "H hide hint" : "H hint"} · R restart task · T tasks · Q close`}
         </Text>
       </Box>
     </Box>
