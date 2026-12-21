@@ -34,23 +34,27 @@ export function relativeDirection(anchor, rect) {
 }
 const splitRight = {
     id: "split-right",
-    title: "Split a pane to the right",
+    title: "Split a pane to the right and close it",
     needs: ["layout"],
     instructions: [
-        "Split this training pane so that a new pane opens directly to its right.",
+        "Step 1: split this training pane so that a new pane opens directly to its right. Step 2: close that new pane again.",
         "",
-        "With the default keybindings: press the prefix key (Ctrl+B), let go, then press V. The prefix tells Herdr that the next key is a command for Herdr itself instead of input for the program in the pane.",
+        "With the default keybindings: press the prefix key (Ctrl+B), let go, then press V to split. The prefix tells Herdr that the next key is a command for Herdr itself instead of input for the program in the pane. Splitting moves focus into the new pane; press prefix, then X to close the focused pane.",
     ],
     hint: [
-        "Ctrl+B, then V. If you remapped the prefix or the split binding, use your own keys instead; what counts is the new pane on the right, not which keys produced it. Press prefix+? to see your active bindings.",
+        "Ctrl+B, then V splits to the right; prefix, then X closes the focused pane. If you remapped the prefix or these bindings, use your own keys instead; what counts is the new pane on the right and then its closing, not which keys produced them. Press prefix+? to see your active bindings.",
     ],
-    success: "That is a split: two panes side by side in one tab, each running " +
-        "its own program. Splitting normally moves focus into the new pane, " +
-        "so typing goes there; prefix+H/J/K/L moves focus between panes.",
+    success: "That is the pane round trip: prefix+V split this pane so two " +
+        "panes sat side by side in one tab, each running its own program, " +
+        "and prefix+X closed the focused one again. Remember that " +
+        "prefix+X closes whichever pane is focused, without asking, so " +
+        "check the focus first when a pane has work in it you want to " +
+        "keep; prefix+H/J/K/L moves focus between panes.",
     baseline(snapshot, context) {
         return {
             trainerPaneId: context.trainerPaneId,
             paneIds: (snapshot.layout?.panes ?? []).map((pane) => pane.pane_id),
+            rightPaneId: null,
         };
     },
     check(baseline, snapshot) {
@@ -65,19 +69,39 @@ const splitRight = {
         }
         const known = new Set(baseline.paneIds);
         const newPanes = panes.filter((pane) => !known.has(pane.pane_id));
+        // Step 2: the pane that opened on the right must be closed again.
+        if (baseline.rightPaneId !== null) {
+            if (!panes.some((pane) => pane.pane_id === baseline.rightPaneId)) {
+                return { status: "done", message: "Split to the right, then closed." };
+            }
+            return {
+                status: "waiting",
+                message: "Step 1 done: the new pane is on the right. Now close it: " +
+                    "focus it (prefix+L from here, if focus is not already " +
+                    "there) and press prefix, then X.",
+            };
+        }
         if (newPanes.length === 0) {
             return { status: "waiting", message: "Watching for a new pane..." };
         }
         const directions = newPanes.map((pane) => relativeDirection(trainer.rect, pane.rect));
-        if (directions.includes("right")) {
-            return { status: "done", message: "New pane directly to the right." };
+        const rightIndex = directions.indexOf("right");
+        if (rightIndex !== -1) {
+            baseline.rightPaneId = newPanes[rightIndex].pane_id;
+            return {
+                status: "waiting",
+                message: "Step 1 done: the new pane is on the right. Now close it: " +
+                    "focus it (prefix+L from here, if focus is not already " +
+                    "there) and press prefix, then X.",
+            };
         }
         if (directions.includes("below")) {
             return {
                 status: "wrong",
                 message: "A new pane opened below the training pane. That is a split " +
-                    "down (prefix, then Minus by default). Close that pane or keep " +
-                    "it, focus the training pane, and split it to the right instead.",
+                    "down (prefix, then Minus by default). Close that pane (focus " +
+                    "it, then prefix, then X) or keep it, focus the training " +
+                    "pane, and split it to the right instead.",
             };
         }
         if (directions.includes("left") || directions.includes("above")) {

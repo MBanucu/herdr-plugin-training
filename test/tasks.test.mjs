@@ -45,13 +45,36 @@ test("no new pane yet means waiting", () => {
   assert.equal(task.check(baseline, start).status, "waiting");
 });
 
-test("splitting the trainer to the right completes the task", () => {
+test("splitting right is step 1, closing the new pane completes", () => {
+  const own = task.baseline(start, context);
   const after = snapshot([
     pane("w1:p1", 0, 0, 60, 40),
     pane("w1:p2", 60, 0, 30, 40),
     pane("w1:p3", 90, 0, 30, 40),
   ]);
-  assert.equal(task.check(baseline, after).status, "done");
+  const step1 = task.check(own, after);
+  assert.equal(step1.status, "waiting");
+  assert.match(step1.message, /Step 1 done/);
+  assert.match(step1.message, /prefix, then X/);
+  // Still open: still waiting, not done.
+  assert.equal(task.check(own, after).status, "waiting");
+  // Closed again: the layout is back to the start, and that completes.
+  assert.equal(task.check(own, start).status, "done");
+});
+
+test("closing a different pane does not complete step 2", () => {
+  const own = task.baseline(start, context);
+  const split = snapshot([
+    pane("w1:p1", 0, 0, 60, 40),
+    pane("w1:p2", 60, 0, 30, 40),
+    pane("w1:p3", 90, 0, 30, 40),
+  ]);
+  assert.equal(task.check(own, split).status, "waiting");
+  const otherClosed = snapshot([
+    pane("w1:p2", 0, 0, 60, 40),
+    pane("w1:p3", 60, 0, 60, 40),
+  ]);
+  assert.equal(task.check(own, otherClosed).status, "waiting");
 });
 
 test("splitting down is graded wrong with an explanation", () => {
@@ -77,13 +100,20 @@ test("splitting a different pane is not silently accepted", () => {
 });
 
 test("a wrong split followed by a correct split still completes", () => {
+  const own = task.baseline(start, context);
   const after = snapshot([
     pane("w1:p1", 0, 0, 60, 40),
     pane("w1:p2", 60, 0, 30, 20),
     pane("w1:p3", 60, 20, 60, 20),
     pane("w1:p4", 90, 0, 30, 20),
   ]);
-  assert.equal(task.check(baseline, after).status, "done");
+  assert.equal(task.check(own, after).status, "waiting");
+  const closed = snapshot([
+    pane("w1:p1", 0, 0, 60, 40),
+    pane("w1:p2", 60, 0, 60, 20),
+    pane("w1:p3", 60, 20, 60, 20),
+  ]);
+  assert.equal(task.check(own, closed).status, "done");
 });
 
 test("closing the wrong pane returns to waiting", () => {

@@ -53,10 +53,12 @@ training progress** action forgets them again.
 
 ## Tasks
 
-1. **Split a pane to the right.** Split the training pane so a new pane
-   opens directly to its right (default keys: prefix `Ctrl+B`, then `V`).
-   Splitting down instead is detected and explained, as is splitting a
-   different pane.
+1. **Split a pane to the right and close it.** Two steps: split the
+   training pane so a new pane opens directly to its right (default
+   keys: prefix `Ctrl+B`, then `V`), then close that new pane again
+   (prefix, then `X`). Splitting down instead is detected and
+   explained, as is splitting a different pane, and the trainer
+   acknowledges the split while it waits for the close.
 2. **Create a new tab and switch back.** Create a tab in the same
    workspace (prefix, then `C`), then return to the training tab
    (prefix, then `P`). Creating a workspace instead is detected and
