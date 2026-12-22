@@ -11,7 +11,7 @@
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "type": "module",
-  "version": "0.7.1",
+  "version": "0.8.0",
   "devDependencies": {
     "@types/node": "^26.6.12",
     "@types/react": "^19.3.4",

@@ -48,7 +48,9 @@ is listed with its completion state and can be selected to practise
 it, and where progress can be reset to start over, `Shift+R` as a
 shortcut for that reset, `N` for the next task once one is complete,
 `Q` to close. Completed tasks are remembered in the plugin state directory, so
-the next session continues where you left off. The **Reset Herdr
+the next session continues where you left off. Practice loops: after
+the last task, `N` wraps back to task 1 for another round, and opening
+the trainer with everything completed starts at task 1 again. The **Reset Herdr
 training progress** action forgets them again.
 
 ## Tasks

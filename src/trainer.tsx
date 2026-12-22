@@ -60,13 +60,13 @@ function Trainer() {
   });
 
   const progressRef = useRef(loadProgress(env));
-  // Start at the first task that is not completed yet; when everything is
-  // done, offer the last task again for practice.
+  // Start at the first task that is not completed yet; when everything
+  // is done, loop back to task 1 for another practice round.
   const [taskIndex, setTaskIndex] = useState(() => {
     const first = tasks.findIndex(
       (task) => !progressRef.current.completed[task.id],
     );
-    return first === -1 ? tasks.length - 1 : first;
+    return first === -1 ? 0 : first;
   });
   const [status, setStatus] = useState<VerdictStatus>("waiting");
   const [message, setMessage] = useState("Watching...");
@@ -214,8 +214,11 @@ function Trainer() {
       startOver();
     } else if (lower === "r") {
       setRound((value) => value + 1);
-    } else if (lower === "n" && done && hasNext) {
-      setTaskIndex(taskIndex + 1);
+    } else if (lower === "n" && done) {
+      // Practice loops: after the last task, N wraps back to task 1
+      // instead of ending. Completions stay recorded either way.
+      setTaskIndex((taskIndex + 1) % tasks.length);
+      setRound((value) => value + 1);
     }
   });
 
@@ -363,7 +366,7 @@ function Trainer() {
           <Text dimColor>
             {hasNext
               ? "Press N for the next task."
-              : "That is every task so far; more are on the way."}
+              : "That is every task. Press N to loop back to task 1 and practise again."}
           </Text>
         </Box>
       ) : lastError ? (
@@ -392,7 +395,7 @@ function Trainer() {
           {done
             ? hasNext
               ? "N next task · R practise again · T tasks · Q close"
-              : "R practise again · T tasks · Q close"
+              : "N loop to task 1 · R practise again · T tasks · Q close"
             : `${showHint ? "H hide hint" : "H hint"} · R restart task · T tasks · Q close`}
         </Text>
       </Box>
