@@ -359,3 +359,21 @@ test("closing the tab before splitting in task 5 restarts the sequence", () => {
   assert.equal(verdict.status, "wrong");
   assert.match(verdict.message, /closed before it was split/);
 });
+
+test("task 0 grades the observed dialog open then close", () => {
+  const task = taskById("keybinds-dialog");
+  const baseline = task.baseline({}, {});
+  assert.equal(task.check(baseline, { overlay: null }).status, "waiting");
+  const open = task.check(baseline, { overlay: "help" });
+  assert.equal(open.status, "waiting");
+  assert.match(open.message, /Step 1 done/);
+  assert.equal(task.check(baseline, { overlay: null }).status, "done");
+});
+
+test("task 0 without overlay reporting waits for Enter confirmation", () => {
+  const task = taskById("keybinds-dialog");
+  const baseline = task.baseline({}, {});
+  const verdict = task.check(baseline, {});
+  assert.equal(verdict.status, "waiting");
+  assert.match(verdict.message, /press Enter/);
+});

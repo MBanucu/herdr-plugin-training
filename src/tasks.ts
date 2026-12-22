@@ -59,6 +59,10 @@ export interface Snapshot {
   layout?: LayoutSnapshot;
   // Layout of every tab, keyed by tab id (only with the "layouts" need).
   layouts?: Record<string, LayoutSnapshot>;
+  // Kind of client overlay currently open ("help", "settings", ...),
+  // or null when none is. Undefined when this Herdr does not report
+  // client overlays (stock Herdr; Michael's fork does).
+  overlay?: string | null;
   panes?: PaneInfo[];
   tabs?: TabInfo[];
   workspaces?: WorkspaceInfo[];
@@ -67,6 +71,7 @@ export interface Snapshot {
 export type SnapshotNeed =
   | "layout"
   | "layouts"
+  | "overlay"
   | "panes"
   | "tabs"
   | "workspaces";
@@ -775,37 +780,56 @@ const tabSplitAndClose: Task<TabSplitBaseline> = {
 
 
 // Task 0: the keybinds dialog. The dialog is a client-side overlay;
-// Herdr's API exposes neither its state nor an event for it, so the
-// trainer cannot observe it the way it observes panes and tabs. This
-// task is therefore confirmed by the user pressing Enter in the
-// trainer after closing the dialog (handled in trainer.tsx); the
-// checker only ever waits.
-const keybindsDialog: Task<null> = {
+// Herdr builds with client overlay reporting (Michael's fork) expose
+// it through `herdr client overlay`, and then this task is graded on
+// observed state like every other. On Herdr without that reporting
+// the snapshot overlay is undefined and the trainer falls back to
+// Enter confirmation (handled in trainer.tsx).
+interface KeybindsBaseline {
+  seenOpen: boolean;
+}
+
+const keybindsDialog: Task<KeybindsBaseline> = {
   id: "keybinds-dialog",
   title: "Open the keybinds dialog and close it",
   steps: 2,
-  needs: [],
+  needs: ["overlay"],
   instructions: [
     "Step 1: open the keybinds dialog. Step 2: close it again.",
     "",
     "With the default keybindings: press the prefix key (Ctrl+B), let go, then ? to open the dialog. It lists every keybinding Herdr currently uses, and you can scroll it with the arrow keys or search it with /. Press Esc to close it.",
-    "",
-    "The trainer cannot see this dialog, because it lives in Herdr's client rather than in a pane or tab, so this one task is on your honour: after closing the dialog, press Enter here to confirm you did it.",
   ],
   hint: [
     "Prefix first (Ctrl+B, let go), then ?. The ? needs Shift on most layouts, and that is fine: Herdr expects it.",
-    "Esc closes the dialog. Then Enter here confirms.",
+    "Esc closes the dialog.",
   ],
   success:
     "That dialog is the answer to every 'which key was that?' question from now on: prefix, then ?, whenever you are unsure.",
   baseline() {
-    return null;
+    return { seenOpen: false };
   },
-  check() {
+  check(baseline, snapshot) {
+    if (snapshot.overlay === undefined) {
+      return {
+        status: "waiting",
+        message:
+          "This Herdr does not report the dialog, so: open it " +
+          "(prefix, then ?), close it (Esc), then press Enter here.",
+      };
+    }
+    if (snapshot.overlay === "help") {
+      baseline.seenOpen = true;
+      return {
+        status: "waiting",
+        message: "Step 1 done: the keybinds dialog is open. Now close it with Esc.",
+      };
+    }
+    if (baseline.seenOpen) {
+      return { status: "done", message: "Keybinds dialog opened, then closed." };
+    }
     return {
       status: "waiting",
-      message:
-        "Waiting: open the dialog (prefix, then ?), close it (Esc), then press Enter here.",
+      message: "Watching for the keybinds dialog (prefix, then ?)...",
     };
   },
 };

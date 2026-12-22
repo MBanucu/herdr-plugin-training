@@ -64,10 +64,12 @@ training progress** action forgets them again.
 ## Tasks
 
 0. **Open the keybinds dialog and close it.** Two steps: open the
-   dialog that lists every current keybinding (prefix, then `?`),
-   then close it again (`Esc`). The dialog is a client-side overlay
-   that Herdr's API cannot observe, so this one task is confirmed by
-   pressing `Enter` in the trainer after closing it.
+   dialog with prefix, then `?`, and close it with `Esc`. On Herdr
+   builds with client overlay reporting (Michael's fork), the trainer
+   observes the dialog through `herdr client overlay` and grades the
+   real open-then-close sequence. On stock Herdr, which does not
+   expose client overlays, the task falls back to confirming with
+   `Enter` in the trainer after closing the dialog.
 1. **Split vertically and close the new pane.** Two steps: split the
    training pane so a new pane opens directly to its right (default
    keys: prefix `Ctrl+B`, then `V`; `split_vertical` in Herdr's

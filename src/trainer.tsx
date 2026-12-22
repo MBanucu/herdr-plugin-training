@@ -137,6 +137,10 @@ function Trainer() {
   const attemptsRef = useRef(1);
   const startedAtRef = useRef(Date.now());
   const statusRef = useRef<VerdictStatus>("waiting");
+  // Whether this Herdr reports client overlays; null until first poll.
+  // Task 0's Enter confirmation is only a fallback for Herdr without
+  // overlay reporting, so it must not work where grading is real.
+  const overlaySupportedRef = useRef<boolean | null>(null);
 
   const task = tasks[taskIndex] as (typeof tasks)[number];
   const done = status === "done";
@@ -197,6 +201,9 @@ function Trainer() {
       if (statusRef.current === "done") return;
       try {
         const snapshot = fetchSnapshot(task.needs, context, env);
+        if (task.needs.includes("overlay")) {
+          overlaySupportedRef.current = snapshot.overlay !== undefined;
+        }
         setLastError(null);
         if (baselineRef.current === null) {
           baselineRef.current = task.baseline(snapshot, context);
@@ -320,11 +327,14 @@ function Trainer() {
     } else if (
       key.return &&
       task.id === "keybinds-dialog" &&
+      overlaySupportedRef.current === false &&
       countdown === null &&
       !done
     ) {
-      // Task 0's dialog is a client overlay the trainer cannot
-      // observe, so Enter after closing it confirms the run.
+      // Fallback for Herdr without client overlay reporting: Enter
+      // after closing the dialog confirms the run. Where overlay
+      // reporting exists, the dialog itself is graded and Enter
+      // does nothing.
       completeRun();
     } else if (lower === "n" && done && fastEnough) {
       // N skips the result pause, but only a run within the target

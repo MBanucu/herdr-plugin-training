@@ -128,6 +128,18 @@ export function fetchSnapshot(
         layouts[pane.tab_id] = normalizeLayout(result.layout);
       }
       snapshot.layouts = layouts;
+    } else if (need === "overlay") {
+      try {
+        const result = runHerdr<{ overlay?: string | null }>(
+          ["client", "overlay"],
+          env,
+        );
+        snapshot.overlay = result.overlay ?? null;
+      } catch {
+        // Stock Herdr has no client overlay reporting; leave the
+        // snapshot field undefined so the task can fall back.
+        delete snapshot.overlay;
+      }
     } else if (need === "panes") {
       const result = runHerdr<{ panes?: PaneInfo[] }>(["pane", "list"], env);
       snapshot.panes = result.panes ?? [];
