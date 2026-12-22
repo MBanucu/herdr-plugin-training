@@ -68,11 +68,11 @@ training progress** action forgets them again.
    `split_horizontal`, after the horizontal dividing line), then
    close it again (prefix, then `X`). Splitting vertically instead
    is detected and explained as the previous task's split.
-3. **Create a new tab and switch back.** Create a tab in the same
-   workspace (prefix, then `C`), then return to the training tab
-   (prefix, then `P`). Creating a workspace instead is detected and
+3. **Open a new tab and close it.** Two steps: open a tab in the same
+   workspace (prefix, then `C`), then close that tab again (prefix,
+   then `Shift+X`). Creating a workspace instead is detected and
    explained, and the trainer acknowledges the new tab while it waits
-   for your return.
+   for the close.
 
 More tasks are planned — workspaces, focus movement, zoom, copy mode,
 agents — each one small, observable, and graded on state. Ideas and task

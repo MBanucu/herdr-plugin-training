@@ -304,37 +304,31 @@ interface NewTabBaseline {
   trainerWorkspaceId: string;
   tabIds: string[];
   workspaceIds: string[];
+  // Two-step task: first open a new tab, then close it. The checker
+  // records the new tab's id once it has seen it, so its later
+  // disappearance can be graded as the closing step.
+  newTabId: string | null;
 }
 
-// The tab the user is actually looking at: the active tab of the focused
-// workspace. A tab's own `focused` flag only says it is active inside its
-// workspace, which stays true while the user is in another workspace.
-function currentTabId(snapshot: Snapshot): string | null {
-  const workspace = (snapshot.workspaces ?? []).find((entry) => entry.focused);
-  if (workspace?.active_tab_id) return workspace.active_tab_id;
-  const tab = (snapshot.tabs ?? []).find(
-    (entry) => entry.focused && entry.workspace_id === workspace?.workspace_id,
-  );
-  return tab?.tab_id ?? null;
-}
-
-const newTabAndBack: Task<NewTabBaseline> = {
-  id: "new-tab-and-back",
-  title: "Create a new tab and switch back",
+const newTabAndClose: Task<NewTabBaseline> = {
+  id: "new-tab-and-close",
+  title: "Open a new tab and close it",
   needs: ["layout", "tabs", "workspaces"],
   instructions: [
-    "Create a new tab in this workspace, then switch back to this tab.",
+    "Step 1: open a new tab in this workspace. Step 2: close that tab again.",
     "",
-    "With the default keybindings: press the prefix key (Ctrl+B), let go, then press C to create the tab. Herdr switches you into the new tab; press prefix, then P to go back to the previous tab. A tab is a separate pane layout inside the same workspace, so everything here keeps running while you are away.",
+    "With the default keybindings: press the prefix key (Ctrl+B), let go, then press C to open the tab. Herdr switches you into the new tab; press prefix, then Shift+X to close the focused tab. A tab is a separate pane layout inside the same workspace, so everything here keeps running while you are away.",
   ],
   hint: [
-    "Prefix, then C creates a tab; prefix, then P goes to the previous tab and prefix, then N to the next. Clicking the tab labels in the tab bar also works. If you remapped these bindings, use your own keys; what counts is the new tab and your return to this one.",
+    "Prefix, then C opens a tab; prefix, then Shift+X closes the focused tab. Prefix, then P goes to the previous tab and prefix, then N to the next, and clicking the tab labels in the tab bar also works. If you remapped these bindings, use your own keys; what counts is the new tab opening and then closing.",
   ],
   success:
-    "That is the tab round trip: this workspace now holds more than one " +
-    "tab, each with its own pane layout, and prefix+P / prefix+N (or " +
-    "clicking the tab bar) moves between them without disturbing what " +
-    "runs in either.",
+    "That is the tab round trip: prefix+C opened a new tab with its " +
+    "own pane layout inside this workspace, and prefix+Shift+X " +
+    "closed the focused tab again. Prefix+P / prefix+N (or clicking " +
+    "the tab bar) moves between tabs without disturbing what runs " +
+    "in either, and closing a tab closes every pane in it, so check " +
+    "which tab is focused first.",
 
   baseline(snapshot) {
     return {
@@ -344,30 +338,41 @@ const newTabAndBack: Task<NewTabBaseline> = {
       workspaceIds: (snapshot.workspaces ?? []).map(
         (workspace) => workspace.workspace_id,
       ),
+      newTabId: null,
     };
   },
 
   check(baseline, snapshot) {
     const tabs = snapshot.tabs ?? [];
+
+    // Step 2: the tab that opened must be closed again.
+    if (baseline.newTabId !== null) {
+      if (!tabs.some((tab) => tab.tab_id === baseline.newTabId)) {
+        return { status: "done", message: "New tab opened, then closed." };
+      }
+      return {
+        status: "waiting",
+        message:
+          "Step 1 done: the new tab is open. Now close it: focus it " +
+          "(prefix, then N from here, or click its label) and press " +
+          "prefix, then Shift+X.",
+      };
+    }
+
     const knownTabs = new Set(baseline.tabIds);
     const newTabs = tabs.filter((tab) => !knownTabs.has(tab.tab_id));
     const newTabsHere = newTabs.filter(
       (tab) => tab.workspace_id === baseline.trainerWorkspaceId,
     );
-    const current = currentTabId(snapshot);
 
     if (newTabsHere.length > 0) {
-      if (current === baseline.trainerTabId) {
-        return {
-          status: "done",
-          message: "New tab created and you switched back to this tab.",
-        };
-      }
+      baseline.newTabId = (newTabsHere[0] as (typeof newTabsHere)[number]).tab_id;
       return {
         status: "waiting",
         message:
-          "New tab created. Now switch back to the training tab: " +
-          "prefix, then P, or click its label in the tab bar.",
+          "Step 1 done: the new tab is open. Now close it: focus it " +
+          "(prefix, then N from here, or click its label) and press " +
+          "prefix, then Shift+X.",
       };
     }
 
@@ -382,7 +387,7 @@ const newTabAndBack: Task<NewTabBaseline> = {
           "That created a new workspace, not a new tab. A workspace is " +
           "a whole separate set of tabs (prefix, then Shift+N by " +
           "default); a tab lives inside this workspace. Switch back " +
-          "here and create a tab with prefix, then C.",
+          "here and open a tab with prefix, then C.",
       };
     }
     if (newTabs.length > 0) {
@@ -391,14 +396,14 @@ const newTabAndBack: Task<NewTabBaseline> = {
         message:
           "A new tab appeared, but in a different workspace. Switch " +
           "back to the workspace that holds the training pane and " +
-          "create the tab there.",
+          "open the tab there.",
       };
     }
     return { status: "waiting", message: "Watching for a new tab..." };
   },
 };
 
-export const tasks: AnyTask[] = [splitRight, splitDown, newTabAndBack];
+export const tasks: AnyTask[] = [splitRight, splitDown, newTabAndClose];
 
 export function taskById(id: string): AnyTask | null {
   return tasks.find((task) => task.id === id) ?? null;
