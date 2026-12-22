@@ -32,10 +32,11 @@ const POLL_MS = 100;
 // Each task loops until it is fulfilled within this time; only then
 // does the trainer move on to the next task.
 const TARGET_MS = 2000;
-// Before each run the trainer counts down 3, 2, 1, 0 (the 0 shows
-// briefly), and only then starts watching and timing, so reading the
+// Before each run the trainer counts down from 3.0 to 0.0 in 100ms
+// steps, and only then starts watching and timing, so reading the
 // task and getting hands on the keys does not eat into the target.
-const COUNTDOWN_MS = 3500;
+// The extra 100ms lets 0.0 show for one step before the run starts.
+const COUNTDOWN_MS = 3100;
 const TARGET_LABEL = `${TARGET_MS / 1000}s`;
 // How long the result (time, fast enough or again) stays readable
 // before the loop restarts the task or advances.
@@ -122,8 +123,9 @@ function Trainer() {
   const [confirmReset, setConfirmReset] = useState(false);
   // Time the finished run took, once the verdict is done.
   const [resultMs, setResultMs] = useState<number | null>(null);
-  // Seconds shown by the pre-run countdown, or null while watching.
-  const [countdown, setCountdown] = useState<number | null>(3);
+  // Tenths of a second shown by the pre-run countdown, or null while
+  // watching.
+  const [countdown, setCountdown] = useState<number | null>(30);
   // Bumping the round restarts the current task for practice.
   const [round, setRound] = useState(0);
 
@@ -161,7 +163,7 @@ function Trainer() {
     setMessage("Watching...");
     setLastError(null);
     setShowHint(false);
-    setCountdown(3);
+    setCountdown(30);
 
     const poll = () => {
       if (statusRef.current === "done") return;
@@ -219,7 +221,7 @@ function Trainer() {
         pollTimer = setInterval(poll, POLL_MS);
         return;
       }
-      setCountdown(Math.max(0, Math.ceil((remainingMs - 500) / 1000)));
+      setCountdown(Math.max(0, Math.ceil((remainingMs - 100) / 100)));
     }, 50);
     return () => {
       clearInterval(countdownTimer);
@@ -456,10 +458,10 @@ function Trainer() {
       {countdown !== null ? (
         <Box flexDirection="column">
           <Text bold color="yellow">
-            Starting in {countdown}...
+            Starting in {(countdown / 10).toFixed(1)}...
           </Text>
           <Text dimColor>
-            Get ready. Watching and timing start at 0.
+            Get ready. Watching and timing start at 0.0.
           </Text>
         </Box>
       ) : done ? (
