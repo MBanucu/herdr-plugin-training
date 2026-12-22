@@ -134,6 +134,8 @@ test("task order is split right, split below, then tabs", async () => {
     tasks.map((entry) => entry.id),
     ["split-right", "split-down", "new-tab-and-back"],
   );
+  assert.match(tasks[0].title, /vertically/);
+  assert.match(tasks[1].title, /horizontally/);
 });
 
 test("splitting below is step 1 of task 2, closing completes it", () => {

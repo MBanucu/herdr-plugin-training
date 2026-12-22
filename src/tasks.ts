@@ -136,6 +136,11 @@ interface SplitTaskOptions {
   id: string;
   title: string;
   direction: "right" | "below";
+  // Herdr names splits by the dividing line: split_vertical puts panes
+  // side by side, split_horizontal stacks them.
+  splitName: "vertical" | "horizontal";
+  splitAdverb: "vertically" | "horizontally";
+  configName: "split_vertical" | "split_horizontal";
   // Where the new pane opens, in words: "directly to its right".
   place: string;
   // The default split keys, in words: "press V".
@@ -162,9 +167,9 @@ function splitTask(options: SplitTaskOptions): Task<SplitBaseline> {
     title: options.title,
     needs: ["layout"],
     instructions: [
-      `Step 1: split this training pane so that a new pane opens ${options.place}. Step 2: close that new pane again.`,
+      `Step 1: split this training pane ${options.splitAdverb}, so that a new pane opens ${options.place}. Step 2: close that new pane again.`,
       "",
-      `With the default keybindings: press the prefix key (Ctrl+B), let go, then ${options.splitKeys} to split. The prefix tells Herdr that the next key is a command for Herdr itself instead of input for the program in the pane. Splitting moves focus into the new pane; press prefix, then X to close the focused pane.`,
+      `With the default keybindings: press the prefix key (Ctrl+B), let go, then ${options.splitKeys} to split. The prefix tells Herdr that the next key is a command for Herdr itself instead of input for the program in the pane. Herdr calls this the ${options.splitName} split (${options.configName} in the config), after the ${options.splitName} dividing line between the panes. Splitting moves focus into the new pane; press prefix, then X to close the focused pane.`,
     ],
     hint: [
       `${options.hintKeys}; prefix, then X closes the focused pane. If you remapped the prefix or these bindings, use your own keys instead; what counts is the new pane ${options.place} and then its closing, not which keys produced them. Press prefix+? to see your active bindings.`,
@@ -236,14 +241,17 @@ function splitTask(options: SplitTaskOptions): Task<SplitBaseline> {
 
 const splitRight = splitTask({
   id: "split-right",
-  title: "Split a pane to the right and close it",
+  title: "Split vertically and close the new pane",
+  splitName: "vertical",
+  splitAdverb: "vertically",
+  configName: "split_vertical",
   direction: "right",
   place: "directly to its right",
   splitKeys: "press V",
-  hintKeys: "Ctrl+B, then V splits to the right",
+  hintKeys: "Ctrl+B, then V splits vertically, new pane on the right",
   focusKey: "L",
   success:
-    "That is the pane round trip: prefix+V split this pane so two " +
+    "That is the vertical split: prefix+V split this pane so two " +
     "panes sat side by side in one tab, each running its own program, " +
     "and prefix+X closed the focused one again. Remember that " +
     "prefix+X closes whichever pane is focused, without asking, so " +
@@ -251,8 +259,9 @@ const splitRight = splitTask({
     "keep; prefix+H/J/K/L moves focus between panes.",
   wrongDirection: "below",
   wrongMessage:
-    "A new pane opened below the training pane. That is a split " +
-    "down (prefix, then Minus by default), which is the next task. " +
+    "A new pane opened below the training pane. That is the " +
+    "horizontal split (prefix, then Minus by default), which is " +
+    "the next task. " +
     "Close that pane (focus it, then prefix, then X) or keep it, " +
     "focus the training pane, and split it to the right instead.",
   besideMessage:
@@ -263,11 +272,14 @@ const splitRight = splitTask({
 
 const splitDown = splitTask({
   id: "split-down",
-  title: "Split a pane below and close it",
+  title: "Split horizontally and close the new pane",
+  splitName: "horizontal",
+  splitAdverb: "horizontally",
+  configName: "split_horizontal",
   direction: "below",
   place: "directly below it",
   splitKeys: "press Minus",
-  hintKeys: "Ctrl+B, then Minus splits below",
+  hintKeys: "Ctrl+B, then Minus splits horizontally, new pane below",
   focusKey: "J",
   success:
     "That is the horizontal split: prefix+Minus stacked a new pane " +

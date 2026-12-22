@@ -53,17 +53,19 @@ training progress** action forgets them again.
 
 ## Tasks
 
-1. **Split a pane to the right and close it.** Two steps: split the
+1. **Split vertically and close the new pane.** Two steps: split the
    training pane so a new pane opens directly to its right (default
-   keys: prefix `Ctrl+B`, then `V`), then close that new pane again
-   (prefix, then `X`). Splitting down instead is detected and
+   keys: prefix `Ctrl+B`, then `V`; `split_vertical` in Herdr's
+   config, after the vertical dividing line), then close that new
+   pane again (prefix, then `X`). Splitting horizontally instead is
+   detected and
    explained, as is splitting a different pane, and the trainer
    acknowledges the split while it waits for the close.
-2. **Split a pane below and close it.** The horizontal counterpart:
-   split the training pane so a new pane opens directly below it
-   (prefix, then `Minus`), then close it again (prefix, then `X`).
-   Splitting to the right instead is detected and explained as the
-   previous task's split.
+2. **Split horizontally and close the new pane.** Split the training
+   pane so a new pane opens directly below it (prefix, then `Minus`;
+   `split_horizontal`, after the horizontal dividing line), then
+   close it again (prefix, then `X`). Splitting vertically instead
+   is detected and explained as the previous task's split.
 3. **Create a new tab and switch back.** Create a tab in the same
    workspace (prefix, then `C`), then return to the training tab
    (prefix, then `P`). Creating a workspace instead is detected and
