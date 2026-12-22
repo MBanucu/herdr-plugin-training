@@ -336,6 +336,12 @@ function Trainer() {
       // reporting exists, the dialog itself is graded and Enter
       // does nothing.
       completeRun();
+    } else if (lower === "s" && !done) {
+      // Skip: move to the next task without recording a pass, so the
+      // skipped task still counts as not passed and reopening the
+      // trainer returns to it. Wraps from the last task to task 0.
+      setTaskIndex((taskIndex + 1) % tasks.length);
+      setRound((value) => value + 1);
     } else if (lower === "n" && done && fastEnough) {
       // N skips the result pause, but only a run within the target
       // time may move on; a slower run loops the same task instead.
@@ -540,7 +546,7 @@ function Trainer() {
                 ? "N next task · R practise again · T tasks · Q close"
                 : "N loop to task 0 · R practise again · T tasks · Q close"
               : "R practise again · T tasks · Q close"
-            : `${showHint ? "H hide hint" : "H hint"} · R restart task · T tasks · Q close`}
+            : `${showHint ? "H hide hint" : "H hint"} · R restart task · S skip task · T tasks · Q close`}
         </Text>
       </Box>
     </Box>

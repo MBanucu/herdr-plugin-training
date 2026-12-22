@@ -43,7 +43,8 @@ there in the same pane and your shell returns when you quit it with
 `Q`. When the pane is busy with another program, the trainer opens in a
 split pane instead, so nothing is ever typed into your editor or
 agent. Keys inside the training pane: `H` for a hint, `R`
-to restart the current task, `T` for the task page, where every task
+to restart the current task, `S` to skip to the next task without
+recording a pass, `T` for the task page, where every task
 is listed with its completion state and can be selected to practise
 it, and where progress can be reset to start over, `Shift+R` as a
 shortcut for that reset, `N` for the next task once one is complete,
