@@ -48,9 +48,13 @@ is listed with its completion state and can be selected to practise
 it, and where progress can be reset to start over, `Shift+R` as a
 shortcut for that reset, `N` for the next task once one is complete,
 `Q` to close. Completed tasks are remembered in the plugin state directory, so
-the next session continues where you left off. Practice loops: after
-the last task, `N` wraps back to task 1 for another round, and opening
-the trainer with everything completed starts at task 1 again. The **Reset Herdr
+the next session continues where you left off. Practice loops: each
+task repeats until you fulfil it within one second, and only then
+does the trainer move on to the next task (after the last task it
+wraps back to task 1). The timer runs from the task being posed, so
+the first run of a task is for learning it and the loops after it are
+for speed. Opening the trainer with everything completed starts at
+task 1 again. The **Reset Herdr
 training progress** action forgets them again.
 
 ## Tasks
@@ -73,6 +77,12 @@ training progress** action forgets them again.
    then `Shift+X`). Creating a workspace instead is detected and
    explained, and the trainer acknowledges the new tab while it waits
    for the close.
+
+4. **Open a tab, go back, return, and close it.** Four steps in order:
+   open a new tab (prefix, then `C`), navigate back to the origin tab
+   (prefix, then `P`), navigate back to the new tab (prefix, then
+   `N`), and close the new tab (prefix, then `Shift+X`). Closing the
+   new tab early is detected and the sequence starts again.
 
 More tasks are planned — workspaces, focus movement, zoom, copy mode,
 agents — each one small, observable, and graded on state. Ideas and task

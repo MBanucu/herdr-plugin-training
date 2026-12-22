@@ -228,7 +228,155 @@ const newTabAndClose = {
         return { status: "waiting", message: "Watching for a new tab..." };
     },
 };
-export const tasks = [splitRight, splitDown, newTabAndClose];
+// The tab the user is actually looking at: the active tab of the focused
+// workspace. A tab's own `focused` flag only says it is active inside its
+// workspace, which stays true while the user is in another workspace.
+function currentTabId(snapshot) {
+    const workspace = (snapshot.workspaces ?? []).find((entry) => entry.focused);
+    if (workspace?.active_tab_id)
+        return workspace.active_tab_id;
+    const tab = (snapshot.tabs ?? []).find((entry) => entry.focused && entry.workspace_id === workspace?.workspace_id);
+    return tab?.tab_id ?? null;
+}
+const tabNavigation = {
+    id: "tab-navigation",
+    title: "Open a tab, go back, return, and close it",
+    needs: ["layout", "tabs", "workspaces"],
+    instructions: [
+        "Step 1: open a new tab in this workspace. Step 2: navigate back to this origin tab. Step 3: navigate back to the new tab. Step 4: close the new tab.",
+        "",
+        "With the default keybindings: prefix (Ctrl+B), then C opens the tab and switches you into it. Prefix, then P goes to the previous tab, prefix, then N to the next tab, and prefix, then Shift+X closes the focused tab. Clicking the tab labels in the tab bar also navigates.",
+    ],
+    hint: [
+        "The sequence is prefix+C, prefix+P, prefix+N, prefix+Shift+X. If you remapped these bindings, use your own keys; what counts is the order of tabs you visit and the new tab closing at the end. Press prefix+? to see your active bindings.",
+    ],
+    success: "That is tab navigation: prefix+C opened a tab, prefix+P and " +
+        "prefix+N moved between the previous and next tab without " +
+        "disturbing what runs in either, and prefix+Shift+X closed the " +
+        "focused tab. Tabs keep their own pane layouts, so you can leave " +
+        "work running in one tab and come back to it exactly as it was.",
+    baseline(snapshot) {
+        return {
+            trainerTabId: snapshot.layout?.tab_id ?? "",
+            trainerWorkspaceId: snapshot.layout?.workspace_id ?? "",
+            tabIds: (snapshot.tabs ?? []).map((tab) => tab.tab_id),
+            workspaceIds: (snapshot.workspaces ?? []).map((workspace) => workspace.workspace_id),
+            step: 0,
+            newTabId: null,
+        };
+    },
+    check(baseline, snapshot) {
+        const tabs = snapshot.tabs ?? [];
+        const current = currentTabId(snapshot);
+        const newTabExists = baseline.newTabId !== null &&
+            tabs.some((tab) => tab.tab_id === baseline.newTabId);
+        if (baseline.step === 3) {
+            if (!newTabExists) {
+                return {
+                    status: "done",
+                    message: "Opened, navigated back and forth, then closed.",
+                };
+            }
+            return {
+                status: "waiting",
+                message: "Step 3 done: you are back on the new tab. Now step 4: " +
+                    "close it with prefix, then Shift+X.",
+            };
+        }
+        if (baseline.step === 2) {
+            if (!newTabExists) {
+                baseline.step = 0;
+                baseline.newTabId = null;
+                return {
+                    status: "wrong",
+                    message: "The new tab was closed before step 3, navigating back " +
+                        "to it. Start the sequence again: open a new tab with " +
+                        "prefix, then C.",
+                };
+            }
+            if (current === baseline.newTabId) {
+                baseline.step = 3;
+                return {
+                    status: "waiting",
+                    message: "Step 3 done: you are back on the new tab. Now step 4: " +
+                        "close it with prefix, then Shift+X.",
+                };
+            }
+            return {
+                status: "waiting",
+                message: "Step 2 done: you are back on the origin tab. Now step 3: " +
+                    "navigate back to the new tab with prefix, then N, or " +
+                    "click its label in the tab bar.",
+            };
+        }
+        if (baseline.step === 1) {
+            if (!newTabExists) {
+                baseline.step = 0;
+                baseline.newTabId = null;
+                return {
+                    status: "wrong",
+                    message: "The new tab was closed before step 2, navigating back " +
+                        "to the origin tab. Start the sequence again: open a new " +
+                        "tab with prefix, then C.",
+                };
+            }
+            if (current === baseline.trainerTabId) {
+                baseline.step = 2;
+                return {
+                    status: "waiting",
+                    message: "Step 2 done: you are back on the origin tab. Now step 3: " +
+                        "navigate back to the new tab with prefix, then N, or " +
+                        "click its label in the tab bar.",
+                };
+            }
+            return {
+                status: "waiting",
+                message: "Step 1 done: the new tab is open. Now step 2: navigate " +
+                    "back to the origin tab with prefix, then P, or click its " +
+                    "label in the tab bar.",
+            };
+        }
+        const knownTabs = new Set(baseline.tabIds);
+        const newTabs = tabs.filter((tab) => !knownTabs.has(tab.tab_id));
+        const newTabsHere = newTabs.filter((tab) => tab.workspace_id === baseline.trainerWorkspaceId);
+        if (newTabsHere.length > 0) {
+            baseline.newTabId = newTabsHere[0].tab_id;
+            baseline.step = 1;
+            return {
+                status: "waiting",
+                message: "Step 1 done: the new tab is open. Now step 2: navigate " +
+                    "back to the origin tab with prefix, then P, or click its " +
+                    "label in the tab bar.",
+            };
+        }
+        const knownWorkspaces = new Set(baseline.workspaceIds);
+        const newWorkspaces = (snapshot.workspaces ?? []).filter((workspace) => !knownWorkspaces.has(workspace.workspace_id));
+        if (newWorkspaces.length > 0) {
+            return {
+                status: "wrong",
+                message: "That created a new workspace, not a new tab. A workspace is " +
+                    "a whole separate set of tabs (prefix, then Shift+N by " +
+                    "default); a tab lives inside this workspace. Switch back " +
+                    "here and open a tab with prefix, then C.",
+            };
+        }
+        if (newTabs.length > 0) {
+            return {
+                status: "wrong",
+                message: "A new tab appeared, but in a different workspace. Switch " +
+                    "back to the workspace that holds the training pane and " +
+                    "open the tab there.",
+            };
+        }
+        return { status: "waiting", message: "Watching for a new tab..." };
+    },
+};
+export const tasks = [
+    splitRight,
+    splitDown,
+    newTabAndClose,
+    tabNavigation,
+];
 export function taskById(id) {
     return tasks.find((task) => task.id === id) ?? null;
 }

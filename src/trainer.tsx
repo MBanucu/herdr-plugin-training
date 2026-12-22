@@ -18,7 +18,15 @@ import { fetchSnapshot } from "./herdr.js";
 import { loadProgress, recordCompletion, resetProgress } from "./progress.js";
 import { tasks, type TaskContext, type VerdictStatus } from "./tasks.js";
 
-const POLL_MS = 400;
+// Poll fast enough that a one-second completion can be timed fairly:
+// the done verdict is seen at most one poll interval late.
+const POLL_MS = 100;
+// Each task loops until it is fulfilled within this time; only then
+// does the trainer move on to the next task.
+const TARGET_MS = 1000;
+// How long the result (time, fast enough or again) stays readable
+// before the loop restarts the task or advances.
+const RESULT_PAUSE_MS = 1400;
 const SPINNER_FRAMES = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
 
 const env = process.env;
@@ -82,6 +90,8 @@ function Trainer() {
   const [view, setView] = useState<"task" | "tasks">("task");
   const [selection, setSelection] = useState(0);
   const [confirmReset, setConfirmReset] = useState(false);
+  // Time the finished run took, once the verdict is done.
+  const [resultMs, setResultMs] = useState<number | null>(null);
   // Bumping the round restarts the current task for practice.
   const [round, setRound] = useState(0);
 
@@ -93,6 +103,7 @@ function Trainer() {
   const task = tasks[taskIndex] as (typeof tasks)[number];
   const done = status === "done";
   const hasNext = taskIndex + 1 < tasks.length;
+  const fastEnough = resultMs !== null && resultMs <= TARGET_MS;
 
   useEffect(() => {
     const onResize = () =>
@@ -104,7 +115,7 @@ function Trainer() {
   }, [stdout]);
 
   useEffect(() => {
-    const spinner = setInterval(() => setTick((value) => value + 1), 150);
+    const spinner = setInterval(() => setTick((value) => value + 1), 50);
     return () => clearInterval(spinner);
   }, []);
 
@@ -115,6 +126,7 @@ function Trainer() {
     startedAtRef.current = Date.now();
     statusRef.current = "waiting";
     setStatus("waiting");
+    setResultMs(null);
     setMessage("Watching...");
     setLastError(null);
     setShowHint(false);
@@ -132,6 +144,7 @@ function Trainer() {
           attemptsRef.current += 1;
         }
         if (verdict.status === "done") {
+          setResultMs(Date.now() - startedAtRef.current);
           const updated = recordCompletion(task.id, attemptsRef.current, env);
           progressRef.current.completed = updated.completed;
           setCompletedCount(
@@ -153,6 +166,21 @@ function Trainer() {
     // task and per practice run of the same task; view pauses grading
     // while the task page is open.
   }, [task, taskIndex, round, view]);
+
+  // The practice loop: a run slower than the target repeats the same
+  // task; a run within the target moves on to the next task, wrapping
+  // from the last task back to the first. Opening the task page or
+  // pressing R/Q during the pause cancels the pending transition.
+  useEffect(() => {
+    if (view !== "task" || !done || resultMs === null) return;
+    const timer = setTimeout(() => {
+      if (resultMs <= TARGET_MS) {
+        setTaskIndex((taskIndex + 1) % tasks.length);
+      }
+      setRound((value) => value + 1);
+    }, RESULT_PAUSE_MS);
+    return () => clearTimeout(timer);
+  }, [view, done, resultMs, taskIndex]);
 
   const startOver = () => {
     resetProgress(env);
@@ -214,9 +242,10 @@ function Trainer() {
       startOver();
     } else if (lower === "r") {
       setRound((value) => value + 1);
-    } else if (lower === "n" && done) {
-      // Practice loops: after the last task, N wraps back to task 1
-      // instead of ending. Completions stay recorded either way.
+    } else if (lower === "n" && done && fastEnough) {
+      // N skips the result pause, but only a run within the target
+      // time may move on; a slower run loops the same task instead.
+      // After the last task, advancing wraps back to task 1.
       setTaskIndex((taskIndex + 1) % tasks.length);
       setRound((value) => value + 1);
     }
@@ -300,7 +329,7 @@ function Trainer() {
       : lastError
         ? "yellow"
         : "cyan";
-  const elapsed = Math.floor((Date.now() - startedAtRef.current) / 1000);
+  const elapsed = ((Date.now() - startedAtRef.current) / 1000).toFixed(1);
   const spinner = SPINNER_FRAMES[tick % SPINNER_FRAMES.length];
 
   return (
@@ -364,9 +393,15 @@ function Trainer() {
           </Text>
           <Text>{task.success}</Text>
           <Text dimColor>
-            {hasNext
-              ? "Press N for the next task."
-              : "That is every task. Press N to loop back to task 1 and practise again."}
+            {resultMs === null
+              ? ""
+              : fastEnough
+                ? `${(resultMs / 1000).toFixed(2)}s — within 1s, ` +
+                  (hasNext
+                    ? "moving to the next task."
+                    : "looping back to task 1.")
+                : `${(resultMs / 1000).toFixed(2)}s — over 1s, ` +
+                  "so this task loops again. Fulfil it within 1s to move on."}
           </Text>
         </Box>
       ) : lastError ? (
@@ -386,16 +421,18 @@ function Trainer() {
         </Box>
       ) : (
         <Text color="blue">
-          {spinner} {message} <Text dimColor>({elapsed}s)</Text>
+          {spinner} {message} <Text dimColor>({elapsed}s / 1.0s)</Text>
         </Text>
       )}
 
       <Box marginTop={1}>
         <Text dimColor>
           {done
-            ? hasNext
-              ? "N next task · R practise again · T tasks · Q close"
-              : "N loop to task 1 · R practise again · T tasks · Q close"
+            ? fastEnough
+              ? hasNext
+                ? "N next task · R practise again · T tasks · Q close"
+                : "N loop to task 1 · R practise again · T tasks · Q close"
+              : "R practise again · T tasks · Q close"
             : `${showHint ? "H hide hint" : "H hint"} · R restart task · T tasks · Q close`}
         </Text>
       </Box>

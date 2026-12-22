@@ -132,7 +132,7 @@ test("task order is split right, split below, then tabs", async () => {
   const { tasks } = await import("../dist/tasks.js");
   assert.deepEqual(
     tasks.map((entry) => entry.id),
-    ["split-right", "split-down", "new-tab-and-close"],
+    ["split-right", "split-down", "new-tab-and-close", "tab-navigation"],
   );
   assert.match(tasks[0].title, /vertically/);
   assert.match(tasks[1].title, /horizontally/);
@@ -250,4 +250,56 @@ test("creating a workspace instead of a tab is graded wrong", () => {
   const verdict = tabTask.check(own, after);
   assert.equal(verdict.status, "wrong");
   assert.match(verdict.message, /new workspace, not a new tab/);
+});
+
+const navTask = taskById("tab-navigation");
+
+function navSnapshot(activeTabId, includeNew = true) {
+  return tabSnapshot({
+    tabs: [
+      { tab_id: "w1:t1", workspace_id: "w1", focused: activeTabId === "w1:t1", label: "1" },
+      ...(includeNew
+        ? [{ tab_id: "w1:t2", workspace_id: "w1", focused: activeTabId === "w1:t2", label: "2" }]
+        : []),
+    ],
+    workspaces: [
+      { workspace_id: "w1", focused: true, active_tab_id: activeTabId, label: "main" },
+    ],
+  });
+}
+
+test("task 4 walks open, back, return, close in order", () => {
+  const own = navTask.baseline(tabStart, context);
+  const step1 = navTask.check(own, navSnapshot("w1:t2"));
+  assert.equal(step1.status, "waiting");
+  assert.match(step1.message, /Step 1 done/);
+  assert.match(step1.message, /prefix, then P/);
+  const step2 = navTask.check(own, navSnapshot("w1:t1"));
+  assert.equal(step2.status, "waiting");
+  assert.match(step2.message, /Step 2 done/);
+  assert.match(step2.message, /prefix, then N/);
+  const step3 = navTask.check(own, navSnapshot("w1:t2"));
+  assert.equal(step3.status, "waiting");
+  assert.match(step3.message, /Step 3 done/);
+  assert.match(step3.message, /Shift\+X/);
+  assert.equal(navTask.check(own, navSnapshot("w1:t1", false)).status, "done");
+});
+
+test("closing the new tab early in task 4 restarts the sequence", () => {
+  const own = navTask.baseline(tabStart, context);
+  assert.equal(navTask.check(own, navSnapshot("w1:t2")).status, "waiting");
+  const verdict = navTask.check(own, navSnapshot("w1:t1", false));
+  assert.equal(verdict.status, "wrong");
+  assert.match(verdict.message, /closed before step 2/);
+  // And the sequence can be started again.
+  assert.equal(navTask.check(own, navSnapshot("w1:t2")).status, "waiting");
+});
+
+test("task 4 does not complete by closing after only going back", () => {
+  const own = navTask.baseline(tabStart, context);
+  navTask.check(own, navSnapshot("w1:t2"));
+  navTask.check(own, navSnapshot("w1:t1"));
+  const verdict = navTask.check(own, navSnapshot("w1:t1", false));
+  assert.equal(verdict.status, "wrong");
+  assert.match(verdict.message, /closed before step 3/);
 });
