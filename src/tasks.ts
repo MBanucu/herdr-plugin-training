@@ -78,6 +78,9 @@ export interface Verdict {
 export interface Task<Baseline> {
   id: string;
   title: string;
+  // How many actions the task takes. The time target is one second
+  // per step, so a four-step task allows four seconds.
+  steps: number;
   needs: SnapshotNeed[];
   instructions: string[];
   hint: string[];
@@ -165,6 +168,7 @@ function splitTask(options: SplitTaskOptions): Task<SplitBaseline> {
   return {
     id: options.id,
     title: options.title,
+    steps: 2,
     needs: ["layout"],
     instructions: [
       `Step 1: split this training pane ${options.splitAdverb}, so that a new pane opens ${options.place}. Step 2: close that new pane again.`,
@@ -312,6 +316,7 @@ interface NewTabBaseline {
 
 const newTabAndClose: Task<NewTabBaseline> = {
   id: "new-tab-and-close",
+  steps: 2,
   title: "Open a new tab and close it",
   needs: ["layout", "tabs", "workspaces"],
   instructions: [
@@ -430,6 +435,7 @@ interface TabNavigationBaseline {
 
 const tabNavigation: Task<TabNavigationBaseline> = {
   id: "tab-navigation",
+  steps: 4,
   title: "Open a tab, go back, return, and close it",
   needs: ["layout", "tabs", "workspaces"],
   instructions: [
@@ -586,6 +592,11 @@ const tabNavigation: Task<TabNavigationBaseline> = {
     return { status: "waiting", message: "Watching for a new tab..." };
   },
 };
+
+// The time target for a task: one second per step.
+export function targetMs(task: { steps: number }): number {
+  return task.steps * 1000;
+}
 
 export const tasks: AnyTask[] = [
   splitRight,

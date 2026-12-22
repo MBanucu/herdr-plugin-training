@@ -41,6 +41,7 @@ function splitTask(options) {
     return {
         id: options.id,
         title: options.title,
+        steps: 2,
         needs: ["layout"],
         instructions: [
             `Step 1: split this training pane ${options.splitAdverb}, so that a new pane opens ${options.place}. Step 2: close that new pane again.`,
@@ -155,6 +156,7 @@ const splitDown = splitTask({
 });
 const newTabAndClose = {
     id: "new-tab-and-close",
+    steps: 2,
     title: "Open a new tab and close it",
     needs: ["layout", "tabs", "workspaces"],
     instructions: [
@@ -240,6 +242,7 @@ function currentTabId(snapshot) {
 }
 const tabNavigation = {
     id: "tab-navigation",
+    steps: 4,
     title: "Open a tab, go back, return, and close it",
     needs: ["layout", "tabs", "workspaces"],
     instructions: [
@@ -371,6 +374,10 @@ const tabNavigation = {
         return { status: "waiting", message: "Watching for a new tab..." };
     },
 };
+// The time target for a task: one second per step.
+export function targetMs(task) {
+    return task.steps * 1000;
+}
 export const tasks = [
     splitRight,
     splitDown,

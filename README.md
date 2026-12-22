@@ -49,7 +49,8 @@ it, and where progress can be reset to start over, `Shift+R` as a
 shortcut for that reset, `N` for the next task once one is complete,
 `Q` to close. Completed tasks are remembered in the plugin state directory, so
 the next session continues where you left off. Practice loops: each
-task repeats until you fulfil it within two seconds (a 3-2-1-0
+task repeats until you fulfil it in time — one second per step,
+so two seconds for the two-step tasks and four for task 4 (a 3.0-to-0.0
 countdown runs before each attempt, and watching and timing start
 only when it ends), and only then
 does the trainer move on to the next task (after the last task it

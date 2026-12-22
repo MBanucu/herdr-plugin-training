@@ -24,20 +24,24 @@ import {
   recordCompletion,
   resetProgress,
 } from "./progress.js";
-import { tasks, type TaskContext, type VerdictStatus } from "./tasks.js";
+import {
+  targetMs,
+  tasks,
+  type TaskContext,
+  type VerdictStatus,
+} from "./tasks.js";
 
 // Poll fast enough that a two-second completion can be timed fairly:
 // the done verdict is seen at most one poll interval late.
 const POLL_MS = 100;
 // Each task loops until it is fulfilled within this time; only then
 // does the trainer move on to the next task.
-const TARGET_MS = 2000;
 // Before each run the trainer counts down from 3.0 to 0.0 in 100ms
 // steps, and only then starts watching and timing, so reading the
 // task and getting hands on the keys does not eat into the target.
 // The extra 100ms lets 0.0 show for one step before the run starts.
 const COUNTDOWN_MS = 3100;
-const TARGET_LABEL = `${TARGET_MS / 1000}s`;
+const targetLabel = (task: { steps: number }) => `${task.steps}s`;
 // How long the result (time, fast enough or again) stays readable
 // before the loop restarts the task or advances.
 const RESULT_PAUSE_MS = 1400;
@@ -101,7 +105,7 @@ function Trainer() {
   // is done, loop back to task 1 for another practice round.
   const [taskIndex, setTaskIndex] = useState(() => {
     const first = tasks.findIndex(
-      (task) => !passedWithin(progressRef.current, task.id, TARGET_MS),
+      (task) => !passedWithin(progressRef.current, task.id, targetMs(task)),
     );
     return first === -1 ? 0 : first;
   });
@@ -112,7 +116,7 @@ function Trainer() {
   const [completedCount, setCompletedCount] = useState(
     () =>
       tasks.filter((task) =>
-        passedWithin(progressRef.current, task.id, TARGET_MS),
+        passedWithin(progressRef.current, task.id, targetMs(task)),
       ).length,
   );
   const [tick, setTick] = useState(0);
@@ -137,7 +141,7 @@ function Trainer() {
   const task = tasks[taskIndex] as (typeof tasks)[number];
   const done = status === "done";
   const hasNext = taskIndex + 1 < tasks.length;
-  const fastEnough = resultMs !== null && resultMs <= TARGET_MS;
+  const fastEnough = resultMs !== null && resultMs <= targetMs(task);
 
   useEffect(() => {
     const onResize = () =>
@@ -183,7 +187,7 @@ function Trainer() {
           // Only a run within the target time is recorded as passed.
           // A slower completion loops the task and must not let a
           // later session start on the next task.
-          if (elapsedMs <= TARGET_MS) {
+          if (elapsedMs <= targetMs(task)) {
             const updated = recordCompletion(
               task.id,
               attemptsRef.current,
@@ -193,7 +197,7 @@ function Trainer() {
             progressRef.current.completed = updated.completed;
             setCompletedCount(
               tasks.filter((entry) =>
-                passedWithin(updated, entry.id, TARGET_MS),
+                passedWithin(updated, entry.id, targetMs(entry)),
               ).length,
             );
           }
@@ -239,7 +243,7 @@ function Trainer() {
   useEffect(() => {
     if (view !== "task" || !done || resultMs === null) return;
     const timer = setTimeout(() => {
-      if (resultMs <= TARGET_MS) {
+      if (resultMs <= targetMs(task)) {
         setTaskIndex((taskIndex + 1) % tasks.length);
       }
       setRound((value) => value + 1);
@@ -340,7 +344,7 @@ function Trainer() {
           </Text>
           <Text dimColor>
             {"  "}
-            {completedCount} of {tasks.length} passed within {TARGET_LABEL}
+            {completedCount} of {tasks.length} passed in time
           </Text>
         </Box>
 
@@ -349,7 +353,7 @@ function Trainer() {
             const completed = passedWithin(
               progressRef.current,
               entry.id,
-              TARGET_MS,
+              targetMs(entry),
             );
             const selected = selection === index;
             return (
@@ -422,7 +426,7 @@ function Trainer() {
         <Text color="cyan">{progressBar(completedCount, tasks.length, barWidth)}</Text>
         <Text dimColor>
           {"  "}
-          {completedCount} of {tasks.length} passed within {TARGET_LABEL}
+          {completedCount} of {tasks.length} passed in time
         </Text>
       </Box>
 
@@ -474,12 +478,12 @@ function Trainer() {
             {resultMs === null
               ? ""
               : fastEnough
-                ? `${(resultMs / 1000).toFixed(2)}s — within ${TARGET_LABEL}, ` +
+                ? `${(resultMs / 1000).toFixed(2)}s — within ${targetLabel(task)}, ` +
                   (hasNext
                     ? "moving to the next task."
                     : "looping back to task 1.")
-                : `${(resultMs / 1000).toFixed(2)}s — over ${TARGET_LABEL}, ` +
-                  `so this task loops again. Fulfil it within ${TARGET_LABEL} to move on.`}
+                : `${(resultMs / 1000).toFixed(2)}s — over ${targetLabel(task)}, ` +
+                  `so this task loops again. Fulfil it within ${targetLabel(task)} to move on.`}
           </Text>
         </Box>
       ) : lastError ? (
@@ -499,7 +503,7 @@ function Trainer() {
         </Box>
       ) : (
         <Text color="blue">
-          {spinner} {message} <Text dimColor>({elapsed}s / {(TARGET_MS / 1000).toFixed(1)}s)</Text>
+          {spinner} {message} <Text dimColor>({elapsed}s / {task.steps.toFixed(1)}s)</Text>
         </Text>
       )}
 

@@ -136,6 +136,11 @@ test("task order is split right, split below, then tabs", async () => {
   );
   assert.match(tasks[0].title, /vertically/);
   assert.match(tasks[1].title, /horizontally/);
+  // One second per step: tasks 1-3 have two steps, task 4 has four.
+  assert.deepEqual(
+    tasks.map((entry) => entry.steps),
+    [2, 2, 2, 4],
+  );
 });
 
 test("splitting below is step 1 of task 2, closing completes it", () => {
