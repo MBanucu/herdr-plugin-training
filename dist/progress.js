@@ -30,17 +30,25 @@ export function saveProgress(progress, env = process.env) {
     mkdirSync(stateDir(env), { recursive: true });
     writeFileSync(progressPath(env), `${JSON.stringify(progress, null, 2)}\n`);
 }
-export function recordCompletion(taskId, attempts, env = process.env) {
+export function recordCompletion(taskId, attempts, elapsedMs, env = process.env) {
     const progress = loadProgress(env);
     const previous = progress.completed[taskId];
     progress.completed[taskId] = {
         at: new Date().toISOString(),
         attempts: (previous?.attempts ?? 0) + attempts,
         completions: (previous?.completions ?? 0) + 1,
+        bestMs: Math.min(previous?.bestMs ?? elapsedMs, elapsedMs),
     };
     saveProgress(progress, env);
     return progress;
 }
 export function resetProgress(env = process.env) {
     rmSync(progressPath(env), { force: true });
+}
+// A task only counts as passed once it has been fulfilled within the
+// target time. Slow completions are not recorded at all, and entries
+// from before timing existed carry no bestMs, so they do not pass.
+export function passedWithin(progress, taskId, targetMs) {
+    const bestMs = progress.completed[taskId]?.bestMs;
+    return bestMs !== undefined && bestMs <= targetMs;
 }

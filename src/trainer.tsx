@@ -15,7 +15,12 @@ import { useEffect, useRef, useState } from "react";
 import { Box, Text, render, useApp, useInput, useStdout } from "ink";
 
 import { fetchSnapshot } from "./herdr.js";
-import { loadProgress, recordCompletion, resetProgress } from "./progress.js";
+import {
+  loadProgress,
+  passedWithin,
+  recordCompletion,
+  resetProgress,
+} from "./progress.js";
 import { tasks, type TaskContext, type VerdictStatus } from "./tasks.js";
 
 // Poll fast enough that a one-second completion can be timed fairly:
@@ -72,7 +77,7 @@ function Trainer() {
   // is done, loop back to task 1 for another practice round.
   const [taskIndex, setTaskIndex] = useState(() => {
     const first = tasks.findIndex(
-      (task) => !progressRef.current.completed[task.id],
+      (task) => !passedWithin(progressRef.current, task.id, TARGET_MS),
     );
     return first === -1 ? 0 : first;
   });
@@ -82,7 +87,9 @@ function Trainer() {
   const [showHint, setShowHint] = useState(false);
   const [completedCount, setCompletedCount] = useState(
     () =>
-      tasks.filter((task) => progressRef.current.completed[task.id]).length,
+      tasks.filter((task) =>
+        passedWithin(progressRef.current, task.id, TARGET_MS),
+      ).length,
   );
   const [tick, setTick] = useState(0);
   // The task page ("tasks") lists every task with its completion state
@@ -144,12 +151,25 @@ function Trainer() {
           attemptsRef.current += 1;
         }
         if (verdict.status === "done") {
-          setResultMs(Date.now() - startedAtRef.current);
-          const updated = recordCompletion(task.id, attemptsRef.current, env);
-          progressRef.current.completed = updated.completed;
-          setCompletedCount(
-            tasks.filter((entry) => updated.completed[entry.id]).length,
-          );
+          const elapsedMs = Date.now() - startedAtRef.current;
+          setResultMs(elapsedMs);
+          // Only a run within the target time is recorded as passed.
+          // A slower completion loops the task and must not let a
+          // later session start on the next task.
+          if (elapsedMs <= TARGET_MS) {
+            const updated = recordCompletion(
+              task.id,
+              attemptsRef.current,
+              elapsedMs,
+              env,
+            );
+            progressRef.current.completed = updated.completed;
+            setCompletedCount(
+              tasks.filter((entry) =>
+                passedWithin(updated, entry.id, TARGET_MS),
+              ).length,
+            );
+          }
         }
         statusRef.current = verdict.status;
         setStatus(verdict.status);
@@ -281,7 +301,11 @@ function Trainer() {
 
         <Box flexDirection="column" marginTop={1}>
           {tasks.map((entry, index) => {
-            const completed = Boolean(progressRef.current.completed[entry.id]);
+            const completed = passedWithin(
+              progressRef.current,
+              entry.id,
+              TARGET_MS,
+            );
             const selected = selection === index;
             return (
               <Text key={entry.id} bold={selected} {...(selected ? { color: "cyan" } : {})}>
