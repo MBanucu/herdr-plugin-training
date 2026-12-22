@@ -50,7 +50,8 @@ shortcut for that reset, `N` for the next task once one is complete,
 `Q` to close. Completed tasks are remembered in the plugin state directory, so
 the next session continues where you left off. Practice loops: each
 task repeats until you fulfil it in time — one second per step,
-so two seconds for the two-step tasks and four for task 4 (a 3.0-to-0.0
+so two seconds for the two-step tasks, four for task 4, and
+three for task 5 (a 3.0-to-0.0
 countdown runs before each attempt, and watching and timing start
 only when it ends), and only then
 does the trainer move on to the next task (after the last task it
@@ -91,6 +92,12 @@ training progress** action forgets them again.
    (prefix, then `P`), navigate back to the new tab (prefix, then
    `N`), and close the new tab (prefix, then `Shift+X`). Closing the
    new tab early is detected and the sequence starts again.
+5. **Open a tab, split vertically, and close the tab.** Three steps:
+   open a new tab (prefix, then `C`), split its pane vertically so
+   two panes sit side by side (prefix, then `V`), then close the
+   tab (prefix, then `Shift+X`), which closes both panes at once.
+   Splitting horizontally instead is detected and explained, as is
+   closing the tab before splitting it.
 
 More tasks are planned — workspaces, focus movement, zoom, copy mode,
 agents — each one small, observable, and graded on state. Ideas and task

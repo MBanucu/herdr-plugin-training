@@ -378,6 +378,144 @@ const tabNavigation = {
 export function targetMs(task) {
     return task.steps * 1000;
 }
+const tabSplitAndClose = {
+    id: "tab-split-and-close",
+    steps: 3,
+    title: "Open a tab, split vertically, and close the tab",
+    needs: ["layout", "layouts", "tabs", "workspaces"],
+    instructions: [
+        "Step 1: open a new tab in this workspace. Step 2: split the pane in the new tab vertically, so two panes sit side by side. Step 3: close the tab.",
+        "",
+        "With the default keybindings: prefix (Ctrl+B), then C opens the tab and switches you into it. Prefix, then V splits vertically (side by side, after the vertical dividing line). Prefix, then Shift+X closes the focused tab, and closing a tab closes every pane in it at once, so neither pane needs closing first.",
+    ],
+    hint: [
+        "The sequence is prefix+C, prefix+V, prefix+Shift+X. If you remapped these bindings, use your own keys; what counts is the new tab, the side-by-side panes inside it, and the tab closing. Press prefix+? to see your active bindings.",
+    ],
+    success: "That combines the pieces: prefix+C opened a tab, prefix+V split " +
+        "its pane vertically, and prefix+Shift+X closed the whole tab " +
+        "with both panes in one go. Closing a tab is the fast way to " +
+        "tear down a layout you no longer need, so check which tab is " +
+        "focused before you press it.",
+    baseline(snapshot) {
+        return {
+            trainerWorkspaceId: snapshot.layout?.workspace_id ?? "",
+            tabIds: (snapshot.tabs ?? []).map((tab) => tab.tab_id),
+            workspaceIds: (snapshot.workspaces ?? []).map((workspace) => workspace.workspace_id),
+            step: 0,
+            newTabId: null,
+        };
+    },
+    check(baseline, snapshot) {
+        const tabs = snapshot.tabs ?? [];
+        const tabExists = baseline.newTabId !== null &&
+            tabs.some((tab) => tab.tab_id === baseline.newTabId);
+        if (baseline.step === 2) {
+            if (!tabExists) {
+                return {
+                    status: "done",
+                    message: "New tab opened, split vertically, then closed.",
+                };
+            }
+            const panes = snapshot.layouts?.[baseline.newTabId]?.panes ?? [];
+            if (panes.length < 2) {
+                baseline.step = 1;
+                return {
+                    status: "waiting",
+                    message: "The split pane is gone, so the tab has one pane again. " +
+                        "Split it vertically (prefix, then V), then close the tab.",
+                };
+            }
+            return {
+                status: "waiting",
+                message: "Steps 1 and 2 done: the new tab has side-by-side panes. " +
+                    "Now close the tab: focus it and press prefix, then Shift+X.",
+            };
+        }
+        if (baseline.step === 1) {
+            if (!tabExists) {
+                baseline.step = 0;
+                baseline.newTabId = null;
+                return {
+                    status: "wrong",
+                    message: "The new tab closed before it was split, so the sequence " +
+                        "starts again: open a new tab (prefix, then C), split its " +
+                        "pane vertically (prefix, then V), then close the tab " +
+                        "(prefix, then Shift+X).",
+                };
+            }
+            const panes = snapshot.layouts?.[baseline.newTabId]?.panes ?? [];
+            if (panes.length >= 2) {
+                let sideBySide = false;
+                let stacked = false;
+                for (const a of panes) {
+                    for (const b of panes) {
+                        if (a === b)
+                            continue;
+                        const direction = relativeDirection(a.rect, b.rect);
+                        if (direction === "right" || direction === "left")
+                            sideBySide = true;
+                        if (direction === "below" || direction === "above")
+                            stacked = true;
+                    }
+                }
+                if (sideBySide) {
+                    baseline.step = 2;
+                    return {
+                        status: "waiting",
+                        message: "Steps 1 and 2 done: the new tab has side-by-side panes. " +
+                            "Now close the tab: focus it and press prefix, then Shift+X.",
+                    };
+                }
+                if (stacked) {
+                    return {
+                        status: "wrong",
+                        message: "That split horizontally, so the panes are stacked. " +
+                            "This task wants a vertical split, side by side: close " +
+                            "the extra pane (prefix, then X) and split with prefix, " +
+                            "then V.",
+                    };
+                }
+            }
+            return {
+                status: "waiting",
+                message: "Step 1 done: the new tab is open. Now split its pane " +
+                    "vertically: focus the new tab and press prefix, then V.",
+            };
+        }
+        const knownTabs = new Set(baseline.tabIds);
+        const newTabs = tabs.filter((tab) => !knownTabs.has(tab.tab_id));
+        const newTabsHere = newTabs.filter((tab) => tab.workspace_id === baseline.trainerWorkspaceId);
+        if (newTabsHere.length > 0) {
+            baseline.newTabId = newTabsHere[0].tab_id;
+            baseline.step = 1;
+            return {
+                status: "waiting",
+                message: "Step 1 done: the new tab is open. Now split its pane " +
+                    "vertically: focus the new tab and press prefix, then V.",
+            };
+        }
+        const knownWorkspaces = new Set(baseline.workspaceIds);
+        const newWorkspaces = (snapshot.workspaces ?? []).filter((workspace) => !knownWorkspaces.has(workspace.workspace_id));
+        if (newWorkspaces.length > 0) {
+            return {
+                status: "wrong",
+                message: "That created a new workspace, not a new tab. A workspace is " +
+                    "a whole separate set of tabs (prefix, then Shift+N by " +
+                    "default); a tab lives inside this workspace. Switch back " +
+                    "here and open a tab with prefix, then C.",
+            };
+        }
+        if (newTabs.length > 0) {
+            return {
+                status: "wrong",
+                message: "A new tab appeared, but in a different workspace. Switch " +
+                    "back to the workspace that holds the training pane and " +
+                    "open the tab there.",
+            };
+        }
+        return { status: "waiting", message: "Watching for a new tab..." };
+    },
+};
 // Task 0: the keybinds dialog. The dialog is a client-side overlay;
 // Herdr's API exposes neither its state nor an event for it, so the
 // trainer cannot observe it the way it observes panes and tabs. This
@@ -417,6 +555,7 @@ export const tasks = [
     splitDown,
     newTabAndClose,
     tabNavigation,
+    tabSplitAndClose,
 ];
 export function taskById(id) {
     return tasks.find((task) => task.id === id) ?? null;

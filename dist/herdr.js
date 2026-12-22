@@ -78,6 +78,20 @@ export function fetchSnapshot(needs, context, env = process.env) {
             const result = runHerdr(["pane", "layout", "--pane", context.trainerPaneId], env);
             snapshot.layout = normalizeLayout(result.layout);
         }
+        else if (need === "layouts") {
+            // One layout call per tab, through any pane in that tab.
+            const panesResult = runHerdr(["pane", "list"], env);
+            const layouts = {};
+            const seenTabs = new Set();
+            for (const pane of panesResult.panes ?? []) {
+                if (seenTabs.has(pane.tab_id))
+                    continue;
+                seenTabs.add(pane.tab_id);
+                const result = runHerdr(["pane", "layout", "--pane", pane.pane_id], env);
+                layouts[pane.tab_id] = normalizeLayout(result.layout);
+            }
+            snapshot.layouts = layouts;
+        }
         else if (need === "panes") {
             const result = runHerdr(["pane", "list"], env);
             snapshot.panes = result.panes ?? [];

@@ -132,15 +132,16 @@ test("task order is split right, split below, then tabs", async () => {
   const { tasks } = await import("../dist/tasks.js");
   assert.deepEqual(
     tasks.map((entry) => entry.id),
-    ["keybinds-dialog", "split-right", "split-down", "new-tab-and-close", "tab-navigation"],
+    ["keybinds-dialog", "split-right", "split-down", "new-tab-and-close", "tab-navigation", "tab-split-and-close"],
   );
   assert.match(tasks[0].title, /keybinds dialog/);
   assert.match(tasks[1].title, /vertically/);
   assert.match(tasks[2].title, /horizontally/);
-  // One second per step: tasks 0-3 have two steps, task 4 has four.
+  // One second per step: tasks 0-3 have two steps, task 4 has four,
+  // task 5 has three.
   assert.deepEqual(
     tasks.map((entry) => entry.steps),
-    [2, 2, 2, 2, 4],
+    [2, 2, 2, 2, 4, 3],
   );
 });
 
@@ -308,4 +309,53 @@ test("task 4 does not complete by closing after only going back", () => {
   const verdict = navTask.check(own, navSnapshot("w1:t1", false));
   assert.equal(verdict.status, "wrong");
   assert.match(verdict.message, /closed before step 3/);
+});
+
+const tabSplitTask = taskById("tab-split-and-close");
+
+function tabSplitSnapshot(newTabPanes) {
+  const snap = navSnapshot("w1:t2", newTabPanes !== null);
+  snap.layouts = {
+    "w1:t1": snap.layout,
+    ...(newTabPanes === null
+      ? {}
+      : {
+          "w1:t2": {
+            tab_id: "w1:t2",
+            workspace_id: "w1",
+            focused_pane_id: "w1:p3",
+            zoomed: false,
+            panes: newTabPanes,
+          },
+        }),
+  };
+  return snap;
+}
+
+test("task 5 walks open tab, split vertically, close tab", () => {
+  const own = tabSplitTask.baseline(tabStart, context);
+  const step1 = tabSplitTask.check(own, tabSplitSnapshot([pane("w1:p3", 0, 0, 120, 40)]));
+  assert.equal(step1.status, "waiting");
+  assert.match(step1.message, /Step 1 done/);
+  const stacked = tabSplitTask.check(
+    own,
+    tabSplitSnapshot([pane("w1:p3", 0, 0, 120, 20), pane("w1:p4", 0, 20, 120, 20)]),
+  );
+  assert.equal(stacked.status, "wrong");
+  assert.match(stacked.message, /split horizontally/);
+  const step2 = tabSplitTask.check(
+    own,
+    tabSplitSnapshot([pane("w1:p3", 0, 0, 60, 40), pane("w1:p4", 60, 0, 60, 40)]),
+  );
+  assert.equal(step2.status, "waiting");
+  assert.match(step2.message, /Steps 1 and 2 done/);
+  assert.equal(tabSplitTask.check(own, tabSplitSnapshot(null)).status, "done");
+});
+
+test("closing the tab before splitting in task 5 restarts the sequence", () => {
+  const own = tabSplitTask.baseline(tabStart, context);
+  tabSplitTask.check(own, tabSplitSnapshot([pane("w1:p3", 0, 0, 120, 40)]));
+  const verdict = tabSplitTask.check(own, tabSplitSnapshot(null));
+  assert.equal(verdict.status, "wrong");
+  assert.match(verdict.message, /closed before it was split/);
 });
