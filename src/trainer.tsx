@@ -32,6 +32,10 @@ const POLL_MS = 100;
 // Each task loops until it is fulfilled within this time; only then
 // does the trainer move on to the next task.
 const TARGET_MS = 2000;
+// Before each run the trainer counts down 3, 2, 1, 0 (the 0 shows
+// briefly), and only then starts watching and timing, so reading the
+// task and getting hands on the keys does not eat into the target.
+const COUNTDOWN_MS = 3500;
 const TARGET_LABEL = `${TARGET_MS / 1000}s`;
 // How long the result (time, fast enough or again) stays readable
 // before the loop restarts the task or advances.
@@ -118,6 +122,8 @@ function Trainer() {
   const [confirmReset, setConfirmReset] = useState(false);
   // Time the finished run took, once the verdict is done.
   const [resultMs, setResultMs] = useState<number | null>(null);
+  // Seconds shown by the pre-run countdown, or null while watching.
+  const [countdown, setCountdown] = useState<number | null>(3);
   // Bumping the round restarts the current task for practice.
   const [round, setRound] = useState(0);
 
@@ -149,13 +155,13 @@ function Trainer() {
     if (view !== "task") return;
     baselineRef.current = null;
     attemptsRef.current = 1;
-    startedAtRef.current = Date.now();
     statusRef.current = "waiting";
     setStatus("waiting");
     setResultMs(null);
     setMessage("Watching...");
     setLastError(null);
     setShowHint(false);
+    setCountdown(3);
 
     const poll = () => {
       if (statusRef.current === "done") return;
@@ -198,9 +204,27 @@ function Trainer() {
       }
     };
 
-    poll();
-    const timer = setInterval(poll, POLL_MS);
-    return () => clearInterval(timer);
+    // Count down first; the baseline is captured and the clock starts
+    // only when the countdown reaches the end, so nothing done during
+    // the countdown counts for or against the run.
+    let pollTimer: ReturnType<typeof setInterval> | undefined;
+    const countdownStartedAt = Date.now();
+    const countdownTimer = setInterval(() => {
+      const remainingMs = COUNTDOWN_MS - (Date.now() - countdownStartedAt);
+      if (remainingMs <= 0) {
+        clearInterval(countdownTimer);
+        setCountdown(null);
+        startedAtRef.current = Date.now();
+        poll();
+        pollTimer = setInterval(poll, POLL_MS);
+        return;
+      }
+      setCountdown(Math.max(0, Math.ceil((remainingMs - 500) / 1000)));
+    }, 50);
+    return () => {
+      clearInterval(countdownTimer);
+      if (pollTimer !== undefined) clearInterval(pollTimer);
+    };
     // taskIndex and round in the dependency list restart watching per
     // task and per practice run of the same task; view pauses grading
     // while the task page is open.
@@ -429,7 +453,16 @@ function Trainer() {
 
       <Box flexGrow={1} />
 
-      {done ? (
+      {countdown !== null ? (
+        <Box flexDirection="column">
+          <Text bold color="yellow">
+            Starting in {countdown}...
+          </Text>
+          <Text dimColor>
+            Get ready. Watching and timing start at 0.
+          </Text>
+        </Box>
+      ) : done ? (
         <Box flexDirection="column">
           <Text bold color="green">
             ✓ Correct. Task complete.
