@@ -11,6 +11,9 @@
 // dist/trainer.js at development time, so installing the plugin stays a
 // plain git clone with no build step and no npm install.
 
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { useEffect, useRef, useState } from "react";
 import { Box, Text, render, useApp, useInput, useStdout } from "ink";
 
@@ -58,6 +61,21 @@ if (!trainerPaneId) {
 }
 
 const context: TaskContext = { trainerPaneId };
+
+// Shown in the header so a stale trainer pane (still running the code
+// from before a plugin update) is recognizable at a glance. The
+// manifest sits next to dist/, wherever the plugin is installed.
+const pluginVersion = (() => {
+  try {
+    const manifest = readFileSync(
+      join(dirname(fileURLToPath(import.meta.url)), "..", "herdr-plugin.toml"),
+      "utf8",
+    );
+    return manifest.match(/^version\s*=\s*"([^"]+)"/m)?.[1] ?? "";
+  } catch {
+    return "";
+  }
+})();
 
 function progressBar(completed: number, total: number, width: number): string {
   const filled = total === 0 ? width : Math.round((completed / total) * width);
@@ -285,7 +303,7 @@ function Trainer() {
       >
         <Box justifyContent="space-between">
           <Text bold color="cyan">
-            Herdr Training
+            Herdr Training{pluginVersion ? ` v${pluginVersion}` : ""}
           </Text>
           <Text dimColor>Tasks</Text>
         </Box>
@@ -295,7 +313,7 @@ function Trainer() {
           </Text>
           <Text dimColor>
             {"  "}
-            {completedCount} of {tasks.length} completed
+            {completedCount} of {tasks.length} passed within 1s
           </Text>
         </Box>
 
@@ -367,7 +385,7 @@ function Trainer() {
     >
       <Box justifyContent="space-between">
         <Text bold color="cyan">
-          Herdr Training
+          Herdr Training{pluginVersion ? ` v${pluginVersion}` : ""}
         </Text>
         <Text dimColor>
           Task {taskIndex + 1} of {tasks.length}
@@ -377,7 +395,7 @@ function Trainer() {
         <Text color="cyan">{progressBar(completedCount, tasks.length, barWidth)}</Text>
         <Text dimColor>
           {"  "}
-          {completedCount} of {tasks.length} completed
+          {completedCount} of {tasks.length} passed within 1s
         </Text>
       </Box>
 
