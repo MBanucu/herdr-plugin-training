@@ -32,94 +32,120 @@ export function relativeDirection(anchor, rect) {
     }
     return null;
 }
-const splitRight = {
+// Tasks 1 and 2 are the same two-step shape in the two split
+// directions: split the training pane, then close the new pane again.
+function splitTask(options) {
+    const step1Done = `Step 1 done: the new pane is ${options.place}. Now close it: ` +
+        `focus it (prefix+${options.focusKey} from here, if focus is not ` +
+        "already there) and press prefix, then X.";
+    return {
+        id: options.id,
+        title: options.title,
+        needs: ["layout"],
+        instructions: [
+            `Step 1: split this training pane so that a new pane opens ${options.place}. Step 2: close that new pane again.`,
+            "",
+            `With the default keybindings: press the prefix key (Ctrl+B), let go, then ${options.splitKeys} to split. The prefix tells Herdr that the next key is a command for Herdr itself instead of input for the program in the pane. Splitting moves focus into the new pane; press prefix, then X to close the focused pane.`,
+        ],
+        hint: [
+            `${options.hintKeys}; prefix, then X closes the focused pane. If you remapped the prefix or these bindings, use your own keys instead; what counts is the new pane ${options.place} and then its closing, not which keys produced them. Press prefix+? to see your active bindings.`,
+        ],
+        success: options.success,
+        baseline(snapshot, context) {
+            return {
+                trainerPaneId: context.trainerPaneId,
+                paneIds: (snapshot.layout?.panes ?? []).map((pane) => pane.pane_id),
+                splitPaneId: null,
+            };
+        },
+        check(baseline, snapshot) {
+            const panes = snapshot.layout?.panes ?? [];
+            const trainer = panes.find((pane) => pane.pane_id === baseline.trainerPaneId);
+            if (!trainer) {
+                return {
+                    status: "waiting",
+                    message: "The training pane is not in this tab's layout right now. " +
+                        "Switch back to the tab that holds it to continue.",
+                };
+            }
+            const known = new Set(baseline.paneIds);
+            const newPanes = panes.filter((pane) => !known.has(pane.pane_id));
+            // Step 2: the pane that opened in the wanted place must close.
+            if (baseline.splitPaneId !== null) {
+                if (!panes.some((pane) => pane.pane_id === baseline.splitPaneId)) {
+                    return { status: "done", message: "Split, then closed." };
+                }
+                return { status: "waiting", message: step1Done };
+            }
+            if (newPanes.length === 0) {
+                return { status: "waiting", message: "Watching for a new pane..." };
+            }
+            const directions = newPanes.map((pane) => relativeDirection(trainer.rect, pane.rect));
+            const wantedIndex = directions.indexOf(options.direction);
+            if (wantedIndex !== -1) {
+                baseline.splitPaneId = newPanes[wantedIndex].pane_id;
+                return { status: "waiting", message: step1Done };
+            }
+            if (directions.includes(options.wrongDirection)) {
+                return { status: "wrong", message: options.wrongMessage };
+            }
+            if (directions.some((direction) => direction !== null)) {
+                return { status: "wrong", message: options.besideMessage };
+            }
+            return {
+                status: "wrong",
+                message: "A new pane appeared in this tab, but not directly beside " +
+                    "the training pane. Focus the training pane itself, then " +
+                    `split it so the new pane opens ${options.place}.`,
+            };
+        },
+    };
+}
+const splitRight = splitTask({
     id: "split-right",
     title: "Split a pane to the right and close it",
-    needs: ["layout"],
-    instructions: [
-        "Step 1: split this training pane so that a new pane opens directly to its right. Step 2: close that new pane again.",
-        "",
-        "With the default keybindings: press the prefix key (Ctrl+B), let go, then press V to split. The prefix tells Herdr that the next key is a command for Herdr itself instead of input for the program in the pane. Splitting moves focus into the new pane; press prefix, then X to close the focused pane.",
-    ],
-    hint: [
-        "Ctrl+B, then V splits to the right; prefix, then X closes the focused pane. If you remapped the prefix or these bindings, use your own keys instead; what counts is the new pane on the right and then its closing, not which keys produced them. Press prefix+? to see your active bindings.",
-    ],
+    direction: "right",
+    place: "directly to its right",
+    splitKeys: "press V",
+    hintKeys: "Ctrl+B, then V splits to the right",
+    focusKey: "L",
     success: "That is the pane round trip: prefix+V split this pane so two " +
         "panes sat side by side in one tab, each running its own program, " +
         "and prefix+X closed the focused one again. Remember that " +
         "prefix+X closes whichever pane is focused, without asking, so " +
         "check the focus first when a pane has work in it you want to " +
         "keep; prefix+H/J/K/L moves focus between panes.",
-    baseline(snapshot, context) {
-        return {
-            trainerPaneId: context.trainerPaneId,
-            paneIds: (snapshot.layout?.panes ?? []).map((pane) => pane.pane_id),
-            rightPaneId: null,
-        };
-    },
-    check(baseline, snapshot) {
-        const panes = snapshot.layout?.panes ?? [];
-        const trainer = panes.find((pane) => pane.pane_id === baseline.trainerPaneId);
-        if (!trainer) {
-            return {
-                status: "waiting",
-                message: "The training pane is not in this tab's layout right now. " +
-                    "Switch back to the tab that holds it to continue.",
-            };
-        }
-        const known = new Set(baseline.paneIds);
-        const newPanes = panes.filter((pane) => !known.has(pane.pane_id));
-        // Step 2: the pane that opened on the right must be closed again.
-        if (baseline.rightPaneId !== null) {
-            if (!panes.some((pane) => pane.pane_id === baseline.rightPaneId)) {
-                return { status: "done", message: "Split to the right, then closed." };
-            }
-            return {
-                status: "waiting",
-                message: "Step 1 done: the new pane is on the right. Now close it: " +
-                    "focus it (prefix+L from here, if focus is not already " +
-                    "there) and press prefix, then X.",
-            };
-        }
-        if (newPanes.length === 0) {
-            return { status: "waiting", message: "Watching for a new pane..." };
-        }
-        const directions = newPanes.map((pane) => relativeDirection(trainer.rect, pane.rect));
-        const rightIndex = directions.indexOf("right");
-        if (rightIndex !== -1) {
-            baseline.rightPaneId = newPanes[rightIndex].pane_id;
-            return {
-                status: "waiting",
-                message: "Step 1 done: the new pane is on the right. Now close it: " +
-                    "focus it (prefix+L from here, if focus is not already " +
-                    "there) and press prefix, then X.",
-            };
-        }
-        if (directions.includes("below")) {
-            return {
-                status: "wrong",
-                message: "A new pane opened below the training pane. That is a split " +
-                    "down (prefix, then Minus by default). Close that pane (focus " +
-                    "it, then prefix, then X) or keep it, focus the training " +
-                    "pane, and split it to the right instead.",
-            };
-        }
-        if (directions.includes("left") || directions.includes("above")) {
-            return {
-                status: "wrong",
-                message: "A new pane opened next to the training pane, but not on its " +
-                    "right side. Focus the training pane itself and split it to " +
-                    "the right.",
-            };
-        }
-        return {
-            status: "wrong",
-            message: "A new pane appeared in this tab, but not directly beside the " +
-                "training pane. Focus the training pane itself, then split it " +
-                "to the right.",
-        };
-    },
-};
+    wrongDirection: "below",
+    wrongMessage: "A new pane opened below the training pane. That is a split " +
+        "down (prefix, then Minus by default), which is the next task. " +
+        "Close that pane (focus it, then prefix, then X) or keep it, " +
+        "focus the training pane, and split it to the right instead.",
+    besideMessage: "A new pane opened next to the training pane, but not on its " +
+        "right side. Focus the training pane itself and split it to " +
+        "the right.",
+});
+const splitDown = splitTask({
+    id: "split-down",
+    title: "Split a pane below and close it",
+    direction: "below",
+    place: "directly below it",
+    splitKeys: "press Minus",
+    hintKeys: "Ctrl+B, then Minus splits below",
+    focusKey: "J",
+    success: "That is the horizontal split: prefix+Minus stacked a new pane " +
+        "below this one in the same tab, and prefix+X closed the focused " +
+        "pane again. Vertical splits (prefix+V) divide the width, " +
+        "horizontal splits divide the height, and prefix+H/J/K/L moves " +
+        "focus in the matching direction.",
+    wrongDirection: "right",
+    wrongMessage: "A new pane opened to the right of the training pane. That is " +
+        "the vertical split from the previous task (prefix, then V). " +
+        "Close that pane (focus it, then prefix, then X) or keep it, " +
+        "focus the training pane, and split it below instead with " +
+        "prefix, then Minus.",
+    besideMessage: "A new pane opened next to the training pane, but not below " +
+        "it. Focus the training pane itself and split it below.",
+});
 // The tab the user is actually looking at: the active tab of the focused
 // workspace. A tab's own `focused` flag only says it is active inside its
 // workspace, which stays true while the user is in another workspace.
@@ -195,7 +221,7 @@ const newTabAndBack = {
         return { status: "waiting", message: "Watching for a new tab..." };
     },
 };
-export const tasks = [splitRight, newTabAndBack];
+export const tasks = [splitRight, splitDown, newTabAndBack];
 export function taskById(id) {
     return tasks.find((task) => task.id === id) ?? null;
 }

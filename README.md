@@ -59,7 +59,12 @@ training progress** action forgets them again.
    (prefix, then `X`). Splitting down instead is detected and
    explained, as is splitting a different pane, and the trainer
    acknowledges the split while it waits for the close.
-2. **Create a new tab and switch back.** Create a tab in the same
+2. **Split a pane below and close it.** The horizontal counterpart:
+   split the training pane so a new pane opens directly below it
+   (prefix, then `Minus`), then close it again (prefix, then `X`).
+   Splitting to the right instead is detected and explained as the
+   previous task's split.
+3. **Create a new tab and switch back.** Create a tab in the same
    workspace (prefix, then `C`), then return to the training tab
    (prefix, then `P`). Creating a workspace instead is detected and
    explained, and the trainer acknowledges the new tab while it waits

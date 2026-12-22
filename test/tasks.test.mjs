@@ -126,6 +126,43 @@ test("closing the wrong pane returns to waiting", () => {
   assert.equal(task.check(baseline, start).status, "waiting");
 });
 
+const downTask = taskById("split-down");
+
+test("task order is split right, split below, then tabs", async () => {
+  const { tasks } = await import("../dist/tasks.js");
+  assert.deepEqual(
+    tasks.map((entry) => entry.id),
+    ["split-right", "split-down", "new-tab-and-back"],
+  );
+});
+
+test("splitting below is step 1 of task 2, closing completes it", () => {
+  const own = downTask.baseline(start, context);
+  const after = snapshot([
+    pane("w1:p1", 0, 0, 60, 40),
+    pane("w1:p2", 60, 0, 60, 20),
+    pane("w1:p3", 60, 20, 60, 20),
+  ]);
+  const step1 = downTask.check(own, after);
+  assert.equal(step1.status, "waiting");
+  assert.match(step1.message, /Step 1 done/);
+  assert.match(step1.message, /prefix\+J/);
+  assert.equal(downTask.check(own, start).status, "done");
+});
+
+test("splitting right during task 2 is graded wrong with an explanation", () => {
+  const own = downTask.baseline(start, context);
+  const after = snapshot([
+    pane("w1:p1", 0, 0, 60, 40),
+    pane("w1:p2", 60, 0, 30, 40),
+    pane("w1:p3", 90, 0, 30, 40),
+  ]);
+  const verdict = downTask.check(own, after);
+  assert.equal(verdict.status, "wrong");
+  assert.match(verdict.message, /vertical split/);
+  assert.match(verdict.message, /Minus/);
+});
+
 const tabTask = taskById("new-tab-and-back");
 
 function tabSnapshot({ tabs, workspaces }) {
