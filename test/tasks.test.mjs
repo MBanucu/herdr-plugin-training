@@ -132,14 +132,15 @@ test("task order is split right, split below, then tabs", async () => {
   const { tasks } = await import("../dist/tasks.js");
   assert.deepEqual(
     tasks.map((entry) => entry.id),
-    ["split-right", "split-down", "new-tab-and-close", "tab-navigation"],
+    ["keybinds-dialog", "split-right", "split-down", "new-tab-and-close", "tab-navigation"],
   );
-  assert.match(tasks[0].title, /vertically/);
-  assert.match(tasks[1].title, /horizontally/);
-  // One second per step: tasks 1-3 have two steps, task 4 has four.
+  assert.match(tasks[0].title, /keybinds dialog/);
+  assert.match(tasks[1].title, /vertically/);
+  assert.match(tasks[2].title, /horizontally/);
+  // One second per step: tasks 0-3 have two steps, task 4 has four.
   assert.deepEqual(
     tasks.map((entry) => entry.steps),
-    [2, 2, 2, 4],
+    [2, 2, 2, 2, 4],
   );
 });
 

@@ -102,7 +102,7 @@ function Trainer() {
 
   const progressRef = useRef(loadProgress(env));
   // Start at the first task that is not completed yet; when everything
-  // is done, loop back to task 1 for another practice round.
+  // is done, loop back to task 0 for another practice round.
   const [taskIndex, setTaskIndex] = useState(() => {
     const first = tasks.findIndex(
       (task) => !passedWithin(progressRef.current, task.id, targetMs(task)),
@@ -143,6 +143,30 @@ function Trainer() {
   const hasNext = taskIndex + 1 < tasks.length;
   const fastEnough = resultMs !== null && resultMs <= targetMs(task);
 
+  // Record a finished run. Only a run within the target time is
+  // recorded as passed; a slower completion loops the task and must
+  // not let a later session start on the next task.
+  const completeRun = () => {
+    const elapsedMs = Date.now() - startedAtRef.current;
+    setResultMs(elapsedMs);
+    if (elapsedMs <= targetMs(task)) {
+      const updated = recordCompletion(
+        task.id,
+        attemptsRef.current,
+        elapsedMs,
+        env,
+      );
+      progressRef.current.completed = updated.completed;
+      setCompletedCount(
+        tasks.filter((entry) =>
+          passedWithin(updated, entry.id, targetMs(entry)),
+        ).length,
+      );
+    }
+    statusRef.current = "done";
+    setStatus("done");
+  };
+
   useEffect(() => {
     const onResize = () =>
       setSize({ columns: stdout.columns || 80, rows: stdout.rows || 24 });
@@ -182,25 +206,7 @@ function Trainer() {
           attemptsRef.current += 1;
         }
         if (verdict.status === "done") {
-          const elapsedMs = Date.now() - startedAtRef.current;
-          setResultMs(elapsedMs);
-          // Only a run within the target time is recorded as passed.
-          // A slower completion loops the task and must not let a
-          // later session start on the next task.
-          if (elapsedMs <= targetMs(task)) {
-            const updated = recordCompletion(
-              task.id,
-              attemptsRef.current,
-              elapsedMs,
-              env,
-            );
-            progressRef.current.completed = updated.completed;
-            setCompletedCount(
-              tasks.filter((entry) =>
-                passedWithin(updated, entry.id, targetMs(entry)),
-              ).length,
-            );
-          }
+          completeRun();
         }
         statusRef.current = verdict.status;
         setStatus(verdict.status);
@@ -306,15 +312,24 @@ function Trainer() {
     } else if (lower === "h" && !done) {
       setShowHint((value) => !value);
     } else if (input === "R") {
-      // Shift+R: forget all saved progress and start over at task 1,
+      // Shift+R: forget all saved progress and start over at task 0,
       // without closing the trainer. Plain R only restarts this task.
       startOver();
     } else if (lower === "r") {
       setRound((value) => value + 1);
+    } else if (
+      key.return &&
+      task.id === "keybinds-dialog" &&
+      countdown === null &&
+      !done
+    ) {
+      // Task 0's dialog is a client overlay the trainer cannot
+      // observe, so Enter after closing it confirms the run.
+      completeRun();
     } else if (lower === "n" && done && fastEnough) {
       // N skips the result pause, but only a run within the target
       // time may move on; a slower run loops the same task instead.
-      // After the last task, advancing wraps back to task 1.
+      // After the last task, advancing wraps back to task 0.
       setTaskIndex((taskIndex + 1) % tasks.length);
       setRound((value) => value + 1);
     }
@@ -362,7 +377,7 @@ function Trainer() {
                 <Text {...(completed ? { color: "green" } : {})} dimColor={!completed}>
                   {completed ? "✓" : "○"}
                 </Text>{" "}
-                {index + 1}. {entry.title}
+                {index}. {entry.title}
                 {index === taskIndex ? <Text dimColor> (current)</Text> : null}
               </Text>
             );
@@ -419,7 +434,7 @@ function Trainer() {
           Herdr Training{pluginVersion ? ` v${pluginVersion}` : ""}
         </Text>
         <Text dimColor>
-          Task {taskIndex + 1} of {tasks.length}
+          Task {taskIndex} of {tasks.length - 1}
         </Text>
       </Box>
       <Box>
@@ -481,7 +496,7 @@ function Trainer() {
                 ? `${(resultMs / 1000).toFixed(2)}s — within ${targetLabel(task)}, ` +
                   (hasNext
                     ? "moving to the next task."
-                    : "looping back to task 1.")
+                    : "looping back to task 0.")
                 : `${(resultMs / 1000).toFixed(2)}s — over ${targetLabel(task)}, ` +
                   `so this task loops again. Fulfil it within ${targetLabel(task)} to move on.`}
           </Text>
@@ -513,7 +528,7 @@ function Trainer() {
             ? fastEnough
               ? hasNext
                 ? "N next task · R practise again · T tasks · Q close"
-                : "N loop to task 1 · R practise again · T tasks · Q close"
+                : "N loop to task 0 · R practise again · T tasks · Q close"
               : "R practise again · T tasks · Q close"
             : `${showHint ? "H hide hint" : "H hint"} · R restart task · T tasks · Q close`}
         </Text>

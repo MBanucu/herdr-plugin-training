@@ -54,16 +54,19 @@ so two seconds for the two-step tasks and four for task 4 (a 3.0-to-0.0
 countdown runs before each attempt, and watching and timing start
 only when it ends), and only then
 does the trainer move on to the next task (after the last task it
-wraps back to task 1). The timer runs from the task being posed, so
-the first run of a task is for learning it and the loops after it are
-for speed. Opening the trainer with everything completed starts at
-task 1 again. A slow completion is not recorded as passed, so
+wraps back to task 0). Opening the trainer with everything completed starts at
+task 0 again. A slow completion is not recorded as passed, so
 reopening the trainer still starts on that task; progress recorded
 before the time rule existed does not count as passed either. The **Reset Herdr
 training progress** action forgets them again.
 
 ## Tasks
 
+0. **Open the keybinds dialog and close it.** Two steps: open the
+   dialog that lists every current keybinding (prefix, then `?`),
+   then close it again (`Esc`). The dialog is a client-side overlay
+   that Herdr's API cannot observe, so this one task is confirmed by
+   pressing `Enter` in the trainer after closing it.
 1. **Split vertically and close the new pane.** Two steps: split the
    training pane so a new pane opens directly to its right (default
    keys: prefix `Ctrl+B`, then `V`; `split_vertical` in Herdr's
