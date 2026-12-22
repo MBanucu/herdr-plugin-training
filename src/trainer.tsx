@@ -26,12 +26,13 @@ import {
 } from "./progress.js";
 import { tasks, type TaskContext, type VerdictStatus } from "./tasks.js";
 
-// Poll fast enough that a one-second completion can be timed fairly:
+// Poll fast enough that a two-second completion can be timed fairly:
 // the done verdict is seen at most one poll interval late.
 const POLL_MS = 100;
 // Each task loops until it is fulfilled within this time; only then
 // does the trainer move on to the next task.
-const TARGET_MS = 1000;
+const TARGET_MS = 2000;
+const TARGET_LABEL = `${TARGET_MS / 1000}s`;
 // How long the result (time, fast enough or again) stays readable
 // before the loop restarts the task or advances.
 const RESULT_PAUSE_MS = 1400;
@@ -313,7 +314,7 @@ function Trainer() {
           </Text>
           <Text dimColor>
             {"  "}
-            {completedCount} of {tasks.length} passed within 1s
+            {completedCount} of {tasks.length} passed within {TARGET_LABEL}
           </Text>
         </Box>
 
@@ -395,7 +396,7 @@ function Trainer() {
         <Text color="cyan">{progressBar(completedCount, tasks.length, barWidth)}</Text>
         <Text dimColor>
           {"  "}
-          {completedCount} of {tasks.length} passed within 1s
+          {completedCount} of {tasks.length} passed within {TARGET_LABEL}
         </Text>
       </Box>
 
@@ -438,12 +439,12 @@ function Trainer() {
             {resultMs === null
               ? ""
               : fastEnough
-                ? `${(resultMs / 1000).toFixed(2)}s — within 1s, ` +
+                ? `${(resultMs / 1000).toFixed(2)}s — within ${TARGET_LABEL}, ` +
                   (hasNext
                     ? "moving to the next task."
                     : "looping back to task 1.")
-                : `${(resultMs / 1000).toFixed(2)}s — over 1s, ` +
-                  "so this task loops again. Fulfil it within 1s to move on."}
+                : `${(resultMs / 1000).toFixed(2)}s — over ${TARGET_LABEL}, ` +
+                  `so this task loops again. Fulfil it within ${TARGET_LABEL} to move on.`}
           </Text>
         </Box>
       ) : lastError ? (
@@ -463,7 +464,7 @@ function Trainer() {
         </Box>
       ) : (
         <Text color="blue">
-          {spinner} {message} <Text dimColor>({elapsed}s / 1.0s)</Text>
+          {spinner} {message} <Text dimColor>({elapsed}s / {(TARGET_MS / 1000).toFixed(1)}s)</Text>
         </Text>
       )}
 

@@ -49,14 +49,14 @@ it, and where progress can be reset to start over, `Shift+R` as a
 shortcut for that reset, `N` for the next task once one is complete,
 `Q` to close. Completed tasks are remembered in the plugin state directory, so
 the next session continues where you left off. Practice loops: each
-task repeats until you fulfil it within one second, and only then
+task repeats until you fulfil it within two seconds, and only then
 does the trainer move on to the next task (after the last task it
 wraps back to task 1). The timer runs from the task being posed, so
 the first run of a task is for learning it and the loops after it are
 for speed. Opening the trainer with everything completed starts at
 task 1 again. A slow completion is not recorded as passed, so
 reopening the trainer still starts on that task; progress recorded
-before the one-second rule existed does not count as passed either. The **Reset Herdr
+before the time rule existed does not count as passed either. The **Reset Herdr
 training progress** action forgets them again.
 
 ## Tasks
